@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.2.1 (28.11.2026)';
+const APP_VERSION = '4.2.3 (28.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -2320,6 +2320,21 @@ async function aiCall(kind, body) {
   track('ai', { k: kind, ok: 1, i: (j.usage || {}).in || 0, o: (j.usage || {}).out || 0, ms: Date.now() - t0, pv: j.provider });
   return j;
 }
+/** запит ШІ для пакетних інструментів: повтор при паузі чи збої; fatal — далі немає сенсу */
+const AI_FATAL = ['off', 'auth', 'access', 'limit', 'no-provider', 'admin', 'config'];
+async function aiTry(kind, body, show) {
+  let last = null;
+  for (let tr = 0; !(AIJOB && AIJOB.stop); tr++) {
+    try { return { j: await aiCall(kind, body) }; }
+    catch (e) {
+      last = e; if (AI_FATAL.includes(e.code)) return { err: e, fatal: true };
+      if (tr >= (e.code === 'rate' ? 4 : 1)) break;
+      show(e.code === 'rate' ? 'ШІ просить паузу — чекаю 20 с…' : 'ШІ відповів з помилкою — пробую ще раз…');
+      await new Promise(r => setTimeout(r, e.code === 'rate' ? 20000 : 4000));
+    }
+  }
+  return { err: last };
+}
 /** кнопка ШІ: показує «Думаю…» на час запиту */
 function aiButton(label, run, cls) {
   const b = h('button', { class: cls || 'btn ghost small aib', type: 'button', onclick: async () => { if (b.disabled) return; b.disabled = true; const old = [...b.childNodes]; b.replaceChildren(h('span', { class: 'row', style: 'gap:6px' }, icon('spark'), 'Думаю…')); try { await run(b); } catch (e) { toast(e.message || AI_ERR.model); } finally { if (b.isConnected) { b.disabled = false; b.replaceChildren(...old); } } } },
@@ -2409,7 +2424,7 @@ function lessonPairs(L) {
     const fill = x => String(x || '').replace(/___/g, Array.isArray(t.a) ? String(t.a[0]).split('/')[0] : t.o && t.o[t.a] != null ? String(t.o[t.a]) : '…').replace(/\*\*/g, '');
     if (t.t === 'tr' && Array.isArray(t.a)) out.push({ id, sk: t.a[0], uk: t.uk || '' });
     else if (['build', 'dict', 'speak'].includes(t.t) && t.sk) out.push({ id, sk: t.sk, uk: t.uk || '' });
-    else if ((t.t === 'input' || t.t === 'det') && t.sk && Array.isArray(t.a)) out.push({ id, sk: fill(t.sk), uk: t.uk || '' });
+    else if ((t.t === 'input' || t.t === 'det') && t.sk && Array.isArray(t.a) && /[a-záäčďéíĺľňóôŕšťúýž]/i.test(String(t.sk).replace(/___/g, '')) && !/[а-яіїєґ]/i.test(t.sk)) out.push({ id, sk: fill(t.sk), uk: t.uk || '' });
     else if (t.t === 'choice' && t.sk && t.uk && !/[а-яіїєґ]/i.test(String(t.o && t.o[t.a]))) out.push({ id, sk: fill(t.sk), uk: t.uk });
   }));
   if (L.text) (L.text.paras || []).forEach((p, i) => { if (p.sk) out.push({ id: L.id + ':text:' + i, sk: p.sk, uk: p.uk || '' }); });
@@ -2438,16 +2453,17 @@ VIEWS.aitools = main => {
   const stop = h('button', { class: 'btn ghost small', hidden: true, onclick: () => { if (AIJOB) AIJOB.stop = true; } }, 'Зупинити');
   const runD = h('button', { class: 'btn', disabled: !aiOn() || !miss.size, onclick: async () => {
     const list = [...missingWords().entries()]; if (!list.length) { toast('Усі слова вже мають переклад'); return; }
-    AIJOB = { stop: false }; runD.disabled = true; stop.hidden = false; bar.hidden = false; let done = 0, got = 0;
+    AIJOB = { stop: false }; runD.disabled = true; stop.hidden = false; bar.hidden = false; let done = 0, got = 0, skipped = 0, fatal = '';
     for (let i = 0; i < list.length && !AIJOB.stop; i += 60) {
       const part = list.slice(i, i + 60);
-      let j = null;
-      for (let tr = 0; tr < 4 && !AIJOB.stop; tr++) { try { j = await aiCall('gloss', { words: part.map(x => x[0]), ctx: Object.fromEntries(part) }); break; } catch (e) { if (e.code !== 'rate' || tr === 3) { toast(e.message); break; } dStat.textContent = 'ШІ просить паузу — чекаю 20 с…'; await new Promise(r => setTimeout(r, 20000)); } }
-      if (!j) break;
+      const res = await aiTry('gloss', { words: part.map(x => x[0]), ctx: Object.fromEntries(part) }, t => { dStat.textContent = t; });
+      if (res.fatal) { fatal = res.err.message; break; }
+      const j = res.j; if (!j) { if (AIJOB.stop) break; skipped += part.length; done += part.length; continue; }
       Object.entries(j.out || {}).forEach(([k, v]) => { if (v && v !== '?') { AIDICT[k] = v; got++; } }); WIDX = null; GUESS.clear();
       done += part.length; bar.firstChild.style.width = Math.round(100 * done / list.length) + '%'; dStat.textContent = 'Опрацьовано ' + done + ' з ' + list.length + ' · перекладено ' + got;
     }
-    AIJOB = null; runD.disabled = false; stop.hidden = true; toast('Готово: перекладено ' + got + ' слів'); upd();
+    const stopped = AIJOB.stop; AIJOB = null; runD.disabled = false; stop.hidden = true; upd();
+    dStat.textContent = (fatal ? 'Зупинилося: ' + fatal + ' ' : stopped ? 'Зупинено. ' : 'Готово. ') + 'Перекладено ' + got + ' слів' + (skipped ? ' · не вдалося: ' + skipped + ' (натисни ще раз — ШІ спробує лише їх)' : '') + '.';
   } }, 'Перекласти слова без перекладу');
   wrap.append(h('div', { class: 'card' }, h('h3', null, 'Словник для «натисни на слово»'),
     h('p', { class: 'small', style: 'margin:0' }, 'Платформа знаходить у всіх уроках слова, яких немає в картках, таблицях і словнику, і просить ШІ перекласти їх пачками по 60. Переклади зберігаються для всіх. Виправити невдалий переклад можна як завжди: натисни на слово → «Виправити».'),
@@ -2461,30 +2477,42 @@ VIEWS.aitools = main => {
   const drawRep = () => {
     if (!rep) { repBox.replaceChildren(); return; }
     const txt = rep.items.map(x => x.id + '\n  було: ' + x.sk + (x.uk ? ' — ' + x.uk : '') + '\n  проблема: ' + x.problem + '\n  виправлення: ' + x.fix).join('\n\n');
-    repBox.replaceChildren(h('div', { class: 'spread wrap' }, h('b', null, 'Звіт від ' + fmtDate(dstr(new Date(rep.at))) + ': ' + rep.items.length + ' можливих помилок у ' + rep.lessons.length + ' уроках (' + rep.checked + ' речень)'),
+    repBox.replaceChildren(h('div', { class: 'spread wrap' }, h('b', null, 'Звіт від ' + fmtDate(dstr(new Date(rep.at))) + ': ' + rep.items.length + ' можливих помилок у ' + rep.lessons.length + ' уроках (' + rep.checked + (rep.total && rep.total !== rep.checked ? ' з ' + rep.total : '') + ' речень)'),
       rep.items.length ? h('button', { class: 'btn ghost small', onclick: () => copyText('Перевірка уроків ШІ (' + fmtDate(dstr(new Date(rep.at))) + ')\n\n' + txt, 'Звіт скопійовано') }, 'Скопіювати звіт') : null),
       rep.items.length ? h('div', { class: 'list' }, rep.items.slice(0, 300).map(x => h('div', { class: 'li', style: 'flex-direction:column;align-items:flex-start;gap:3px' },
         h('span', { class: 'tiny muted' }, x.id), h('span', { lang: 'sk' }, h('s', null, x.sk)), x.uk ? h('span', { class: 'small muted' }, x.uk) : null, h('span', { class: 'small' }, '⚠ ' + x.problem), x.fix ? h('span', { class: 'small b', lang: 'sk' }, '→ ' + x.fix) : null))) : h('p', { class: 'small', style: 'color:var(--green-t)' }, '✓ Помилок не знайдено.'),
+      rep.skip && rep.skip.length ? h('div', { class: 'row wrap', style: 'gap:8px;align-items:center' }, h('span', { class: 'small' }, '⚠ ШІ не зміг перевірити ' + rep.skip.reduce((n, x) => n + x.items.length, 0) + ' речень.'),
+        h('button', { class: 'btn ghost small', onclick: () => { const jobs = rep.skip; rep.skip = []; runJobs(jobs, rep); } }, 'Перевірити пропущені')) :'',
       h('p', { class: 'tiny muted', style: 'margin:0' }, 'ШІ теж помиляється: це підказки, що перевірити. Виправлення роби як завжди — новим JSON уроку через «Додати урок».'));
   };
   drawRep();
   const bar2 = h('div', { class: 'bar', hidden: true }, h('i', { style: 'width:0' })), st2 = h('p', { class: 'small muted', style: 'margin:0' });
   const stop2 = h('button', { class: 'btn ghost small', hidden: true, onclick: () => { if (AIJOB) AIJOB.stop = true; } }, 'Зупинити');
-  const runL = h('button', { class: 'btn', disabled: !aiOn(), onclick: async () => {
-    const Ls = lessons.filter(L => sel.has(L.id)); if (!Ls.length) { toast('Вибери уроки'); return; }
-    const jobs = []; Ls.forEach(L => { const ps = lessonPairs(L); for (let i = 0; i < ps.length; i += 30) jobs.push({ L, items: ps.slice(i, i + 30) }); });
-    AIJOB = { stop: false }; runL.disabled = true; stop2.hidden = false; bar2.hidden = false;
-    const r = { at: Date.now(), lessons: Ls.map(L => L.id), checked: 0, items: [] };
+  const runJobs = async (jobs, base) => {
+    AIJOB = { stop: false }; runL.disabled = true; stop2.hidden = false; bar2.hidden = false; repBox.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    const r = base || { at: Date.now(), lessons: [...new Set(jobs.map(x => x.lid))], checked: 0, total: jobs.reduce((n, x) => n + x.items.length, 0), items: [], skip: [] };
+    r.skip = r.skip || []; let fatal = '', done = 0;
     for (let k = 0; k < jobs.length && !AIJOB.stop; k++) {
       const jb = jobs[k];
-      let j = null;
-      for (let tr = 0; tr < 4 && !AIJOB.stop; tr++) { try { j = await aiCall('lesson-check', { items: jb.items }); break; } catch (e) { if (e.code !== 'rate' || tr === 3) { toast(e.message); break; } st2.textContent = 'ШІ просить паузу — чекаю 20 с…'; await new Promise(r => setTimeout(r, 20000)); } }
-      if (!j) break;
-      (Array.isArray(j.out) ? j.out : []).forEach(x => { const src = jb.items.find(y => y.id === x.id); if (src && x.problem) r.items.push({ id: x.id, sk: src.sk, uk: src.uk, problem: String(x.problem), fix: String(x.fix || '') }); });
-      r.checked += jb.items.length; bar2.firstChild.style.width = Math.round(100 * (k + 1) / jobs.length) + '%'; st2.textContent = 'Перевірено ' + r.checked + ' речень · можливих помилок: ' + r.items.length;
+      const res = await aiTry('lesson-check', { items: jb.items }, t => { st2.textContent = t; });
+      if (res.fatal) { fatal = res.err.message; break; }
+      if (!res.j) { if (AIJOB.stop) break; r.skip.push({ lid: jb.lid, items: jb.items, why: (res.err && res.err.code) || '' }); }
+      else {
+        (Array.isArray(res.j.out) ? res.j.out : []).forEach(x => { const src = jb.items.find(y => y.id === x.id); if (src && x.problem && !r.items.some(y => y.id === x.id)) r.items.push({ id: x.id, sk: src.sk, uk: src.uk, problem: String(x.problem), fix: String(x.fix || '') }); });
+        r.checked += jb.items.length;
+      }
+      done = k + 1; bar2.firstChild.style.width = Math.round(100 * done / jobs.length) + '%';
+      st2.textContent = 'Перевірено ' + r.checked + ' з ' + r.total + ' речень · можливих помилок: ' + r.items.length + (r.skip.length ? ' · не вдалося: ' + r.skip.reduce((n, x) => n + x.items.length, 0) : '');
     }
+    const stopped = AIJOB.stop; r.items.sort((x, y) => x.id.localeCompare(y.id, 'en', { numeric: true }));
     rep = r; try { localStorage.setItem('sk.aiReport', JSON.stringify(r)); } catch (e) { } drawRep();
+    st2.textContent = (fatal ? '⚠ Зупинилося: ' + fatal : stopped ? 'Зупинено вручну.' : r.skip.length ? 'Готово, але частину речень ШІ не зміг перевірити — нижче є кнопка, щоб спробувати лише їх.' : '✓ Готово.') + ' Перевірено ' + r.checked + ' з ' + r.total + ' речень.';
     AIJOB = null; runL.disabled = false; stop2.hidden = true; track('ai', { k: 'lesson-run', n: r.checked, f: r.items.length });
+  };
+  const runL = h('button', { class: 'btn', disabled: !aiOn(), onclick: () => {
+    const Ls = lessons.filter(L => sel.has(L.id)); if (!Ls.length) { toast('Вибери уроки'); return; }
+    const jobs = []; Ls.forEach(L => { const ps = lessonPairs(L); for (let i = 0; i < ps.length; i += 30) jobs.push({ lid: L.id, items: ps.slice(i, i + 30) }); });
+    runJobs(jobs, null);
   } }, 'Перевірити вибрані уроки');
   wrap.append(h('div', { class: 'card' }, h('h3', null, 'Перевірка уроків'),
     h('p', { class: 'small', style: 'margin:0' }, 'ШІ читає речення завдань і текстів разом із перекладом і шукає справжні помилки: граматику, діакритику, правопис, неправильний переклад. Пачками по 30 речень.'),
@@ -3139,7 +3167,7 @@ VIEWS.analytics = main => {
         users.map(u => { const st = stateOf(u.key); const o = u.open || {}; return [h('b', null, u.name), ROLE_UA[roleOf(u.key)] || '—', anWhen(u.last), u.days, u.mins, u.se + ' / ' + u.ss, u.sx || '·', u.ans, pct(u.ok, u.ans), st ? streakOf(st) : '—', st && st.daily && st.daily[today()] ? '✓ пройдена' : '—', o.plat ? o.plat + (o.pwa ? ', застосунок' : ', ' + o.br) : '—', u.v || '—']; }))),
       (() => { const ai = all.filter(x => x.e === 'ai' && x.k !== 'lesson-run'); if (!ai.length) return null;
         const K = { explain: 'пояснення', judge: 'мій варіант', gloss: 'переклад слів', 'text-check': 'перевірка тексту', 'text-help': 'допомога з текстом', ask: 'питання', 'lesson-check': 'перевірка уроків', ping: 'перевірка зв\'язку' };
-        const per = users.map(u => { const a = ai.filter(x => x.who === u.key); const by = {}; a.filter(x => x.ok).forEach(x => { by[x.k] = (by[x.k] || 0) + 1; }); return [u, a.filter(x => x.ok).length, a.filter(x => !x.ok).length, by, a.reduce((n, x) => n + (x.i || 0), 0), a.reduce((n, x) => n + (x.o || 0), 0)]; }).filter(r => r[1] || r[2]);
+        const per = users.map(u => { const a = ai.filter(x => x.who === u.key); const by = {}; a.filter(x => x.ok).forEach(x => { by[x.k] = (by[x.k] || 0) + 1; }); const ec = {}; a.filter(x => !x.ok).forEach(x => { ec[x.e || '?'] = (ec[x.e || '?'] || 0) + 1; }); return [u, a.filter(x => x.ok).length, Object.entries(ec).map(([k, n]) => n + (k !== '?' ? ' (' + k + ')' : '')).join(', '), by, a.reduce((n, x) => n + (x.i || 0), 0), a.reduce((n, x) => n + (x.o || 0), 0)]; }).filter(r => r[1] || r[2]);
         const ti = per.reduce((n, r) => n + r[4], 0), to = per.reduce((n, r) => n + r[5], 0), cost = ti * 0.10 / 1e6 + to * 0.50 / 1e6;
         return sec('ШІ-помічник', 'Запитів: ' + ai.filter(x => x.ok).length + ' · токенів: ' + ti.toLocaleString('uk-UA') + ' вхідних, ' + to.toLocaleString('uk-UA') + ' вихідних · якщо це Claude Haiku 5.5 — приблизно $' + cost.toFixed(cost < 0.1 ? 3 : 2) + ' за період.',
           anTable(['Хто', 'Запитів', 'Помилок', 'На що'], per.map(r => [h('b', null, r[0].name), r[1], r[2] || '·', Object.entries(r[3]).sort((a, b) => b[1] - a[1]).map(([k, n]) => (K[k] || k) + ' ' + n).join(', ') || '·']))); })(),
