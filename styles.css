@@ -4,11 +4,11 @@
   --green:#23854B; --green-d:#17603A; --green-l:#DDF1E3; --green-t:#1F6E3F; --green-xl:#F2FAF4;
   --orange:#C25E0A; --orange-d:#8A4006; --orange-l:#FFF1E2; --orange-t:#A04C08; --orange-b:#F2D2B0;
   --blue:#2E62C9; --blue-d:#1F4590; --blue-l:#E3ECFB; --blue-t:#2550A8;
-  --card:#FFFFFF; --chip:var(--chip); --ok-b:var(--ok-b); --sel-b:var(--sel-b); --badge-bg:var(--badge-bg); --miss:var(--miss);
-  --trap-ink:var(--trap-ink); --dis-ink:var(--dis-ink); --nav-ink:var(--nav-ink); --flame:#B4560A;
+  --card:#FFFFFF; --chip:#E9EEE7; --ok-b:#A8D8B9; --sel-b:#AFC4EE; --badge-bg:#FFE9D3; --miss:#FCE1C7;
+  --trap-ink:#2E2418; --dis-ink:#859289; --nav-ink:#1F2A22; --flame:#B4560A;
   --green-ink:#17603A; --orange-ink:#8A4006; --blue-ink:#1F4590;
-  --toast-bg:#1F2A22; --toast-ink:#FFFFFF; --blur-ink:var(--blur-ink);
-  --scrim:var(--scrim); --scrim2:var(--scrim2); --sheet-shadow:var(--sheet-shadow);
+  --toast-bg:#1F2A22; --toast-ink:#FFFFFF; --blur-ink:rgba(31,42,34,.55);
+  --scrim:rgba(20,30,24,.45); --scrim2:rgba(20,30,24,.35); --sheet-shadow:rgba(20,30,24,.18);
   --r:16px;
   --font: Nunito, "Segoe UI", Roboto, system-ui, sans-serif;
 }
@@ -375,7 +375,7 @@ textarea.answer{height:auto;resize:vertical;min-height:62px;line-height:1.4;padd
 .bchart .bar.zero{background:transparent}
 .bchart .bar:hover,.bchart .bar:focus-visible{background:var(--green-d);outline:none}
 .bchart .bx{position:absolute;bottom:2px;left:0;right:0;text-align:center;font-size:11px;color:var(--muted);white-space:nowrap}
-.ctip{position:absolute;top:0;width:150px;background:var(--toast-bg);color:var(--toast-ink);border-radius:10px;padding:8px 10px;font-size:13px;z-index:3;pointer-events:none;box-shadow:var(--sheet-shadow)}
+.ctip{position:absolute;top:0;width:150px;background:var(--toast-bg);color:var(--toast-ink);border-radius:10px;padding:8px 10px;font-size:13px;z-index:3;pointer-events:none;box-shadow:0 6px 20px var(--sheet-shadow)}
 /* «Ще»: на ПК список розділів дублює бічне меню — ховаємо */
 @media (min-width:900px){.morenav{display:none !important}.settings-h{font-size:30px}}
 /* налаштування: підпис ліворуч, кнопки рівним стовпчиком праворуч */
@@ -452,7 +452,7 @@ body.onb-open{overflow:hidden}
 #pl-report{color:var(--muted)}
 #pl-report:hover{color:var(--orange-ink)}
 /* v3.9: плашка «Доступна нова версія» */
-#upd{position:fixed;z-index:75;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(520px,calc(100vw - 24px));background:var(--card);border:2px solid var(--ok-b, #BFE3CB);border-color:var(--green);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 12px 36px rgba(0,0,0,.18);animation:updIn .25s ease-out}
+#upd{position:fixed;z-index:75;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(520px,calc(100vw - 24px));background:var(--card);border:2px solid var(--green);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 12px 36px rgba(0,0,0,.18);animation:updIn .25s ease-out}
 #upd .upd-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 @media (min-width:900px){#upd{left:auto;right:24px;transform:none;bottom:24px;width:440px}}
 @media (max-width:420px){#upd{flex-wrap:wrap}#upd .row{width:100%;justify-content:flex-end}}
@@ -471,3 +471,8 @@ body.onb-open{overflow:hidden}
 .popin,input.txt,select.txt{font-size:max(16px,1em)}
 a,button,label{-webkit-tap-highlight-color:transparent}
 #gate-hint{max-width:340px;margin:4px auto 0;text-align:center}
+/* v4.1: фрази */
+.li.phr{align-items:flex-start;gap:8px}
+.li.phr .iconbtn[disabled]{opacity:1;color:var(--green-t)}
+.li.phr .iconbtn svg{width:19px;height:19px}
+@media (max-width:420px){.li.phr{flex-wrap:wrap}.li.phr>.row{width:100%;justify-content:flex-end;margin-top:-4px}}
