@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.2.4 (28.11.2026)';
+const APP_VERSION = '4.2.5 (28.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -2498,7 +2498,7 @@ VIEWS.aitools = main => {
     r.skip = r.skip || []; let fatal = '', done = 0;
     for (let k = 0; k < jobs.length && !AIJOB.stop; k++) {
       const jb = jobs[k];
-      const res = await aiTry('lesson-check', { items: jb.items }, t => { st2.textContent = t; });
+      const res = await aiTry('lesson-check', { items: jb.items.map(x => x.uk ? x : Object.assign({}, x, { uk: '(перекладу в цьому завданні немає — так задумано, не зауважуй)' })) }, t => { st2.textContent = t; });
       if (res.fatal) { fatal = res.err.message; r.skip.push(...jobs.slice(k)); break; }
       if (!res.j) { if (AIJOB.stop) { r.skip.push(...jobs.slice(k)); break; } r.skip.push({ lid: jb.lid, items: jb.items, why: (res.err && res.err.code) || '' }); }
       else {

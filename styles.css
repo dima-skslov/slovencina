@@ -73,6 +73,7 @@ p{margin:0;line-height:1.5}
 .btn.ghost{background:var(--card);color:var(--ink);border:2px solid var(--line);box-shadow:0 4px 0 var(--line);text-transform:none;font-weight:800}
 .btn.small{min-height:44px;font-size:15px;padding:0 16px}
 .btn.wide{width:100%}
+a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;box-sizing:border-box;vertical-align:middle;line-height:1.2}
 .link{background:none;border:0;padding:6px 4px;color:var(--green-t);font-weight:800;text-decoration:underline;min-height:44px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--surface);font-weight:800;font-size:14px;border:2px solid transparent}
 button.chip{min-height:40px}
