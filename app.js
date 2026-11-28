@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.2.3 (28.11.2026)';
+const APP_VERSION = '4.2.4 (28.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -2308,26 +2308,27 @@ let AI = { on: false, url: '', limit: 40, used: null, loaded: false };
 let AIDICT = {};
 const aiOn = () => CLOUD && AI.on && /^https:\/\/[a-z0-9.-]+\.workers\.dev\/?$/i.test(AI.url || '');
 const AI_ERR = { off: 'ШІ-помічника вимкнено.', limit: 'На сьогодні запити до ШІ закінчились. Завтра — знову.', auth: 'Не вдалося підтвердити вхід. Онови сторінку.', access: 'Немає доступу до ШІ.', 'no-provider': 'ШІ ще не налаштовано у воркері (немає ключа Claude чи Workers AI).', model: 'ШІ зараз не відповідає. Спробуй трохи пізніше.', parse: 'ШІ відповів незрозуміло. Спробуй ще раз.', net: 'Немає зв\'язку з ШІ. Перевір інтернет.', admin: 'Лише для адміна.', 'too-many': 'Забагато слів за раз.', config: 'Воркер не прочитав налаштування з бази.', rate: 'ШІ зараз отримує забагато запитів. Зачекай хвилинку й спробуй ще раз.', origin: 'Запит не з сайту платформи.' };
-async function aiCall(kind, body) {
+async function aiCall(kind, body, again) {
   const t0 = Date.now();
   if (!aiOn()) throw Object.assign(new Error(AI_ERR.off), { code: 'off' });
-  let tok; try { tok = await window.Cloud.idToken(); } catch (e) { throw Object.assign(new Error(AI_ERR.auth), { code: 'auth' }); }
+  let tok; try { tok = await window.Cloud.idToken(!!again); } catch (e) { if (!again) return aiCall(kind, body, true); throw Object.assign(new Error(AI_ERR.auth), { code: 'auth' }); }
   let j;
   try { const r = await fetch(AI.url.replace(/\/$/, '') + '/ai', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ kind }, body)) }); j = await r.json(); }
   catch (e) { track('ai', { k: kind, ok: 0, e: 'net' }); throw Object.assign(new Error(AI_ERR.net), { code: 'net' }); }
   if (j && j.used != null) AI.used = j.used;
+  if (j && j.error === 'auth' && !again) return aiCall(kind, body, true);
   if (!j || !j.ok) { const code = (j && j.error) || 'model'; track('ai', { k: kind, ok: 0, e: code }); throw Object.assign(new Error(AI_ERR[code] || AI_ERR.model), { code, detail: j && j.detail }); }
   track('ai', { k: kind, ok: 1, i: (j.usage || {}).in || 0, o: (j.usage || {}).out || 0, ms: Date.now() - t0, pv: j.provider });
   return j;
 }
 /** запит ШІ для пакетних інструментів: повтор при паузі чи збої; fatal — далі немає сенсу */
-const AI_FATAL = ['off', 'auth', 'access', 'limit', 'no-provider', 'admin', 'config'];
+const AI_FATAL = ['off', 'access', 'limit', 'no-provider', 'admin', 'config'];
 async function aiTry(kind, body, show) {
   let last = null;
   for (let tr = 0; !(AIJOB && AIJOB.stop); tr++) {
     try { return { j: await aiCall(kind, body) }; }
     catch (e) {
-      last = e; if (AI_FATAL.includes(e.code)) return { err: e, fatal: true };
+      last = e; if (AI_FATAL.includes(e.code) || (e.code === 'auth' && tr >= 1)) return { err: e, fatal: true };
       if (tr >= (e.code === 'rate' ? 4 : 1)) break;
       show(e.code === 'rate' ? 'ШІ просить паузу — чекаю 20 с…' : 'ШІ відповів з помилкою — пробую ще раз…');
       await new Promise(r => setTimeout(r, e.code === 'rate' ? 20000 : 4000));
@@ -2421,7 +2422,10 @@ function lessonPairs(L) {
   const out = [];
   L.days.forEach(d => d.tasks.forEach((t, i) => {
     const id = L.id + ':' + d.n + ':' + i;
-    const fill = x => String(x || '').replace(/___/g, Array.isArray(t.a) ? String(t.a[0]).split('/')[0] : t.o && t.o[t.a] != null ? String(t.o[t.a]) : '…').replace(/\*\*/g, '');
+    const ans = Array.isArray(t.a) ? String(t.a[0]).split('/')[0] : t.o && t.o[t.a] != null ? String(t.o[t.a]) : '…';
+    const fill = x => String(x || '').replace(/___/g, ans).replace(/\*\*/g, '')
+      .replace(/[A-Za-zÀ-žÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽáäčďéíĺľňóôŕšťúýž]*_[A-Za-zÀ-žÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽáäčďéíĺľňóôŕšťúýž]*/g, w => { try { return new RegExp('^' + w.replace(/_/g, '.{1,3}') + '$', 'i').test(ans) ? ans : w; } catch (e) { return w; } })
+      .replace(/\s+([.?!,:;])/g, '$1');
     if (t.t === 'tr' && Array.isArray(t.a)) out.push({ id, sk: t.a[0], uk: t.uk || '' });
     else if (['build', 'dict', 'speak'].includes(t.t) && t.sk) out.push({ id, sk: t.sk, uk: t.uk || '' });
     else if ((t.t === 'input' || t.t === 'det') && t.sk && Array.isArray(t.a) && /[a-záäčďéíĺľňóôŕšťúýž]/i.test(String(t.sk).replace(/___/g, '')) && !/[а-яіїєґ]/i.test(t.sk)) out.push({ id, sk: fill(t.sk), uk: t.uk || '' });
@@ -2481,8 +2485,8 @@ VIEWS.aitools = main => {
       rep.items.length ? h('button', { class: 'btn ghost small', onclick: () => copyText('Перевірка уроків ШІ (' + fmtDate(dstr(new Date(rep.at))) + ')\n\n' + txt, 'Звіт скопійовано') }, 'Скопіювати звіт') : null),
       rep.items.length ? h('div', { class: 'list' }, rep.items.slice(0, 300).map(x => h('div', { class: 'li', style: 'flex-direction:column;align-items:flex-start;gap:3px' },
         h('span', { class: 'tiny muted' }, x.id), h('span', { lang: 'sk' }, h('s', null, x.sk)), x.uk ? h('span', { class: 'small muted' }, x.uk) : null, h('span', { class: 'small' }, '⚠ ' + x.problem), x.fix ? h('span', { class: 'small b', lang: 'sk' }, '→ ' + x.fix) : null))) : h('p', { class: 'small', style: 'color:var(--green-t)' }, '✓ Помилок не знайдено.'),
-      rep.skip && rep.skip.length ? h('div', { class: 'row wrap', style: 'gap:8px;align-items:center' }, h('span', { class: 'small' }, '⚠ ШІ не зміг перевірити ' + rep.skip.reduce((n, x) => n + x.items.length, 0) + ' речень.'),
-        h('button', { class: 'btn ghost small', onclick: () => { const jobs = rep.skip; rep.skip = []; runJobs(jobs, rep); } }, 'Перевірити пропущені')) :'',
+      rep.skip && rep.skip.length ? h('div', { class: 'row wrap', style: 'gap:8px;align-items:center' }, h('span', { class: 'small' }, '⚠ Ще не перевірено ' + rep.skip.reduce((n, x) => n + x.items.length, 0) + ' речень.'),
+        h('button', { class: 'btn ghost small', onclick: () => { const jobs = rep.skip; rep.skip = []; runJobs(jobs, rep); } }, 'Перевірити решту')) :'',
       h('p', { class: 'tiny muted', style: 'margin:0' }, 'ШІ теж помиляється: це підказки, що перевірити. Виправлення роби як завжди — новим JSON уроку через «Додати урок».'));
   };
   drawRep();
@@ -2495,8 +2499,8 @@ VIEWS.aitools = main => {
     for (let k = 0; k < jobs.length && !AIJOB.stop; k++) {
       const jb = jobs[k];
       const res = await aiTry('lesson-check', { items: jb.items }, t => { st2.textContent = t; });
-      if (res.fatal) { fatal = res.err.message; break; }
-      if (!res.j) { if (AIJOB.stop) break; r.skip.push({ lid: jb.lid, items: jb.items, why: (res.err && res.err.code) || '' }); }
+      if (res.fatal) { fatal = res.err.message; r.skip.push(...jobs.slice(k)); break; }
+      if (!res.j) { if (AIJOB.stop) { r.skip.push(...jobs.slice(k)); break; } r.skip.push({ lid: jb.lid, items: jb.items, why: (res.err && res.err.code) || '' }); }
       else {
         (Array.isArray(res.j.out) ? res.j.out : []).forEach(x => { const src = jb.items.find(y => y.id === x.id); if (src && x.problem && !r.items.some(y => y.id === x.id)) r.items.push({ id: x.id, sk: src.sk, uk: src.uk, problem: String(x.problem), fix: String(x.fix || '') }); });
         r.checked += jb.items.length;
@@ -2504,9 +2508,10 @@ VIEWS.aitools = main => {
       done = k + 1; bar2.firstChild.style.width = Math.round(100 * done / jobs.length) + '%';
       st2.textContent = 'Перевірено ' + r.checked + ' з ' + r.total + ' речень · можливих помилок: ' + r.items.length + (r.skip.length ? ' · не вдалося: ' + r.skip.reduce((n, x) => n + x.items.length, 0) : '');
     }
-    const stopped = AIJOB.stop; r.items.sort((x, y) => x.id.localeCompare(y.id, 'en', { numeric: true }));
+    const stopped = AIJOB.stop; if (stopped && done < jobs.length && !r.skip.includes(jobs[jobs.length - 1])) r.skip.push(...jobs.slice(done).filter(x => !r.skip.includes(x)));
+    r.items.sort((x, y) => x.id.localeCompare(y.id, 'en', { numeric: true }));
     rep = r; try { localStorage.setItem('sk.aiReport', JSON.stringify(r)); } catch (e) { } drawRep();
-    st2.textContent = (fatal ? '⚠ Зупинилося: ' + fatal : stopped ? 'Зупинено вручну.' : r.skip.length ? 'Готово, але частину речень ШІ не зміг перевірити — нижче є кнопка, щоб спробувати лише їх.' : '✓ Готово.') + ' Перевірено ' + r.checked + ' з ' + r.total + ' речень.';
+    st2.textContent = (fatal ? '⚠ Зупинилося: ' + fatal + ' Потім натисни «Перевірити решту» — продовжить з місця зупинки.' : stopped ? 'Зупинено вручну.' : r.skip.length ? 'Готово, але частину речень ШІ не зміг перевірити — нижче є кнопка «Перевірити решту».' : '✓ Готово.') + ' Перевірено ' + r.checked + ' з ' + r.total + ' речень.';
     AIJOB = null; runL.disabled = false; stop2.hidden = true; track('ai', { k: 'lesson-run', n: r.checked, f: r.items.length });
   };
   const runL = h('button', { class: 'btn', disabled: !aiOn(), onclick: () => {

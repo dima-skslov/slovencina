@@ -57,7 +57,7 @@ window.Cloud = {
   /** лише адмін: усі події з дня from (YYYY-MM-DD) включно */
   async loadEvents(from) { const snap = await getDocs(query(collection(db, 'events'), where('day', '>=', from))); return snap.docs.map(d => d.data()); },
   /** ШІ-помічник: токен входу для воркера, налаштування (config/ai) і спільний словник перекладів від ШІ (dict/ai) */
-  idToken() { return auth.currentUser ? auth.currentUser.getIdToken() : Promise.reject(new Error('no user')); },
+  idToken(force) { return auth.currentUser ? auth.currentUser.getIdToken(!!force) : Promise.reject(new Error('no user')); },
   watchAi(cb) { return onSnapshot(doc(db, 'config', 'ai'), s => cb(s.exists() ? s.data() : null), () => cb(null)); },
   saveAi(o) { return setDoc(doc(db, 'config', 'ai'), { on: !!o.on, url: String(o.url || ''), limit: Math.max(0, Math.min(1000, o.limit | 0)), updatedAt: serverTimestamp() }); },
   watchDict(cb) { return onSnapshot(doc(db, 'dict', 'ai'), s => { let w = {}; try { w = s.exists() ? JSON.parse(s.data().json || '{}') : {}; } catch (e) { } cb(w); }, () => cb({})); },
