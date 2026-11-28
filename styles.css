@@ -476,3 +476,15 @@ a,button,label{-webkit-tap-highlight-color:transparent}
 .li.phr .iconbtn[disabled]{opacity:1;color:var(--green-t)}
 .li.phr .iconbtn svg{width:19px;height:19px}
 @media (max-width:420px){.li.phr{flex-wrap:wrap}.li.phr>.row{width:100%;justify-content:flex-end;margin-top:-4px}}
+/* v4.2: тренажер фраз */
+.chip.topic{display:inline-flex;align-items:center;gap:6px}
+.chip.topic .tn{font-size:12px;opacity:.7;font-weight:800}
+.li.phr .kn{color:var(--green-t);font-weight:900}
+/* v4.2: ШІ-помічник */
+.aibox{border:2px solid var(--blue-l);background:linear-gradient(180deg,var(--blue-l),transparent 140%);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.aihead{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:var(--blue-t)}
+.aihead svg{width:15px;height:15px}
+.aib svg,.btn .row svg{width:16px;height:16px}
+button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;color:var(--blue-t)}
+.ainotes{margin:0;padding-left:18px;line-height:1.6}
+.ainotes s{opacity:.75}
