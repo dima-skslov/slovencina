@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.3.1 (28.11.2026)';
+const APP_VERSION = '4.3.2 (28.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -2503,6 +2503,7 @@ function aiWatch() {
   if (AI_WATCH || !CLOUD || !window.Cloud || !window.Cloud.watchAi) return; AI_WATCH = true;
   window.Cloud.watchAi(d => {
     const was = aiOn(); AI = Object.assign(AI, { on: !!(d && d.on), url: (d && d.url) || '', limit: d && Number.isInteger(d.limit) ? d.limit : 40, loaded: true });
+    if (was !== aiOn() && ONB) ONB.draw();
     if (was !== aiOn() || ROUTE.split('-')[0] === 'more') { if ($('#player').hidden && !$('#dlg') && !ONB) render(); }
   });
   window.Cloud.watchDict(w => { AIDICT = w || {}; WIDX = null; GUESS.clear(); });
@@ -2715,7 +2716,9 @@ const onbNeeded = () => CLOUD && S && !(S.news && S.news.onb) && !Object.keys(S.
 function onboarding(again) {
   if (ONB) return;
   closeDialog();
-  const steps = ['hello', 'focus', 'notif', 'app'];
+  /* крок про ШІ — лише коли він увімкнений (налаштування може прийти, поки людина на першому кроці) */
+  const mkSteps = () => ['hello'].concat(aiOn() ? ['ai'] : [], ['focus', 'notif', 'app']);
+  let steps = mkSteps();
   let i = 0, pick = !again && onCourse() ? courseNum() : focusNum(), other = false;
   const ov = h('div', { id: 'onb', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'onb-h' });
   const box = h('div', { class: 'onb-box' }); ov.append(box);
@@ -2733,6 +2736,7 @@ function onboarding(again) {
   const li = (ic, t, d) => h('li', null, h('span', { class: 'ico g', html: I[ic] }), h('div', null, h('b', null, t), h('div', { class: 'small muted' }, d)));
   const ok = (t, d) => h('div', { class: 'onb-ok' }, h('b', null, '✓ ' + t), d ? h('div', { class: 'small muted' }, d) : null);
   function draw() {
+    if (i === 0) steps = mkSteps();
     const step = steps[i], primary = [];
     const nav = (label, fn) => { const b = h('button', { class: 'btn', onclick: fn || (() => { i++; draw(); }) }, label); primary.push(b);
       return h('div', { class: 'onb-nav' }, i ? h('button', { class: 'btn ghost', onclick: () => { i--; draw(); } }, 'Назад') : h('span'), b); };
@@ -2747,6 +2751,18 @@ function onboarding(again) {
         li('chat', 'Натисни на слово', 'Будь-яке словацьке слово в завданні — і побачиш переклад.'),
         li('cards', 'Усе зберігається', 'В акаунті Google: на телефоні й комп\'ютері той самий прогрес.')),
       nav('Далі')];
+    else if (step === 'ai') c = [
+      h('div', { class: 'onb-emoji', 'aria-hidden': 'true' }, '✨'),
+      h('h2', { id: 'onb-h' }, 'Твій ШІ-помічник'),
+      h('p', { class: 'muted' }, 'Тут є штучний інтелект. Він не робить завдання за тебе, а допомагає зрозуміти. Шукай кнопки з зірочкою:'),
+      h('ul', { class: 'onb-list' },
+        li('redo', 'Пояснює помилки', 'Під неправильною відповіддю — «Пояснити»: чому саме так і яке тут правило.'),
+        li('check', 'Перевіряє твій варіант', 'Переклав інакше, ніж у ключі? ШІ скаже, чи це теж правильно, і зарахує.'),
+        li('book', 'Перекладає нові слова', 'Натисни на слово без перекладу — «Перекласти · ШІ».'),
+        li('pen', 'Допомагає з текстами', 'У «Моїх текстах» виправить помилки й пояснить кожну.'),
+        li('chat', 'Відповідає на питання', 'Про граматику й слова — у «Шпаргалках».')),
+      h('p', { class: 'small muted' }, 'Відповідає українською за кілька секунд. Іноді теж помиляється — важливе перепитуй у викладачки. Докладніше — у меню «ШІ-помічник».'),
+      nav('Далі', () => { track('onb', { a: 'ai' }); i++; draw(); })];
     else if (step === 'focus') {
       const opts = [];
       if (onCourse() && courseNum() > 1) opts.push([courseNum(), 'Урок ' + courseNum(), 'Там зараз курс — вчитимешся разом із групою']);
