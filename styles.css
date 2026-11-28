@@ -458,3 +458,16 @@ body.onb-open{overflow:hidden}
 @media (max-width:420px){#upd{flex-wrap:wrap}#upd .row{width:100%;justify-content:flex-end}}
 @keyframes updIn{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}
 @media (prefers-reduced-motion:reduce){#upd{animation:none}}
+/* v4.0: iPhone і Mac — безпечні зони (виріз, смужка жестів, бокові рамки в альбомній орієнтації) */
+#player{padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.pl-foot{padding-bottom:env(safe-area-inset-bottom)}
+#app{padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+#bottom{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+#toast{bottom:calc(96px + env(safe-area-inset-bottom))}
+#dlg,#onb{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom))}
+@media (max-width:520px){#onb{padding:0}.onb-box{padding-top:calc(14px + env(safe-area-inset-top))}}
+.picker{padding-top:max(20px,env(safe-area-inset-top));padding-bottom:max(20px,env(safe-area-inset-bottom))}
+/* iPhone: не масштабувати сторінку при натисканні на поле (поля ≥ 16px) і без сірого підсвічування дотику */
+.popin,input.txt,select.txt{font-size:max(16px,1em)}
+a,button,label{-webkit-tap-highlight-color:transparent}
+#gate-hint{max-width:340px;margin:4px auto 0;text-align:center}

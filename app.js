@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '3.9 (28.11)';
+const APP_VERSION = '4.0 (28.11)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -75,6 +75,7 @@ const I = {
 const $ = (s, r = document) => r.querySelector(s);
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
+  if (attrs && attrs.lang === 'sk' && (tag === 'input' || tag === 'textarea') && !('autocorrect' in attrs)) { el.setAttribute('autocorrect', 'off'); if (!('spellcheck' in attrs)) el.setAttribute('spellcheck', 'false'); }
   if (attrs) for (const k in attrs) {
     const v = attrs[k];
     if (v == null || v === false) continue;
@@ -464,7 +465,14 @@ function ttsReport() {
   const d = devInfo();
   track('tts', { d: DEV, ok: SK_VOICE ? 1 : 0, vn: SK_VOICE ? SK_VOICE.name : '', n, plat: d.plat, br: d.br, pwa: d.pwa });
 }
-setTimeout(() => { if (VOICE_READY) return; VOICE_READY = true; ttsReport(); if (ONB) ONB.draw(); if (!SK_VOICE && PROFILE && $('#side')) { if (ROUTE.split('-')[0] === 'more' && $('#player').hidden) render(); else renderNav(ROUTE.split('-')[0]); } }, 4000);
+setTimeout(() => {
+  /* Safari (iPhone, Mac) часто не надсилає voiceschanged — тож перевіряємо список ще раз самі */
+  const had = !!SK_VOICE, ready = VOICE_READY; findVoice(); VOICE_READY = true;
+  if (ready && had === !!SK_VOICE) return;
+  ttsReport(); if (ONB) ONB.draw();
+  if (PROFILE && $('#side')) { if ($('#player').hidden && (ROUTE.split('-')[0] === 'more' || (!had && SK_VOICE))) render(); else renderNav(ROUTE.split('-')[0]); }
+}, 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !SK_VOICE) { findVoice(); if (SK_VOICE) { ttsReport(); if (PROFILE && $('#side') && $('#player').hidden) render(); } } });
 function stopSpeech() { try { speechSynthesis.cancel(); } catch (e) { } }
 try { findVoice(); speechSynthesis.onvoiceschanged = () => { const had = !!SK_VOICE, ready = VOICE_READY; findVoice(); ttsReport(); if (ONB) ONB.draw(); if (!PROFILE || !$('#side')) return; if (!had && SK_VOICE && $('#player').hidden) render(); else if (!ready && VOICE_READY && !SK_VOICE) { if (ROUTE.split('-')[0] === 'more' && $('#player').hidden) render(); else renderNav(ROUTE.split('-')[0]); } }; } catch (e) { }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopSpeech(); });
@@ -752,10 +760,31 @@ function flushAn() {
   Object.entries(days).forEach(([d, evs]) => window.Cloud.logEvents(UID, d, NAMES[PROFILE] || PROFILE, APP_VERSION, evs).catch(() => { }));
   if (AN.q.length) AN.t = setTimeout(flushAn, 2000);
 }
+/* iPhone/iPad (iPadOS називає себе «Macintosh», але має сенсорний екран) і Mac */
+const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
+const IS_MAC = !IS_IOS && /Macintosh|Mac OS X/.test(navigator.userAgent || '');
+const IS_SAFARI = /Safari\//.test(navigator.userAgent || '') && !/Chrome|CriOS|Chromium|FxiOS|EdgiOS|OPiOS|Android|Edg\//.test(navigator.userAgent || '');
+/** версія iOS: 1604 для 16.4, 0 — не iOS або невідомо; iosVerS() — «16.4» */
+const iosM = () => IS_IOS ? (navigator.userAgent || '').match(/OS (\d+)[_.](\d+)/) : null;
+const iosVer = () => { const m = iosM(); return m ? +m[1] * 100 + +m[2] : 0; };
+const iosVerS = () => { const m = iosM(); return m ? m[1] + '.' + m[2] : '?'; };
+/** коротка порада, як поставити застосунок саме на цьому пристрої */
+function installHint() {
+  if (IS_IOS) return 'У Safari: кнопка «Поширити» (на iOS 26 — спершу «•••») → «На Початковий екран» → перемикач «Відкрити як вебпрограму» увімкнений → «Додати». Потім відкрий платформу з іконки й увійди ще раз.';
+  if (IS_MAC && IS_SAFARI) return 'У Safari: меню «Файл» → «Додати в Dock» (macOS Sonoma і новіші).';
+  if (/Android/i.test(navigator.userAgent || '')) return 'У Chrome: меню ⋮ → «Додати на головний екран» або «Встановити застосунок».';
+  return 'У Chrome чи Edge: значок встановлення праворуч в адресному рядку.';
+}
+/** чому тут немає сповіщень і що робити */
+function pushHint() {
+  if (IS_IOS && !isStandalone()) return 'На iPhone сповіщення працюють лише в застосунку з Початкового екрана (iOS 16.4 і новіші). Додай платформу туди, відкрий з іконки — і увімкни сповіщення там.';
+  if (IS_IOS && iosVer() && iosVer() < 1604) return 'Для сповіщень на iPhone потрібна iOS 16.4 або новіша. Онови систему: Параметри → Загальні → Оновлення ПЗ.';
+  return 'Цей браузер не підтримує сповіщення. У Chrome, Edge чи Safari вони працюють.';
+}
 function devInfo() {
   const ua = navigator.userAgent || '';
-  const plat = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Macintosh|Mac OS X/i.test(ua) ? 'mac' : /Windows/i.test(ua) ? 'windows' : /Linux/i.test(ua) ? 'linux' : 'інше';
-  const br = /Edg\//.test(ua) ? 'edge' : /OPR\//.test(ua) ? 'opera' : /Firefox\//.test(ua) ? 'firefox' : /Chrome\//.test(ua) ? 'chrome' : /Safari\//.test(ua) ? 'safari' : 'інше';
+  const plat = /Android/i.test(ua) ? 'android' : IS_IOS ? 'ios' : /Macintosh|Mac OS X/i.test(ua) ? 'mac' : /Windows/i.test(ua) ? 'windows' : /Linux/i.test(ua) ? 'linux' : 'інше';
+  const br = /Edg\/|EdgiOS/.test(ua) ? 'edge' : /OPR\/|OPiOS/.test(ua) ? 'opera' : /Firefox\/|FxiOS/.test(ua) ? 'firefox' : /Chrome\/|CriOS/.test(ua) ? 'chrome' : /Safari\//.test(ua) ? 'safari' : 'інше';
   const pwa = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   return { plat, br, pwa: pwa ? 1 : 0, w: window.innerWidth, v: APP_VERSION };
 }
@@ -851,7 +880,7 @@ function cardFromGloss(word, g) {
 /** речення з тексту, де трапилось слово (для прикладу на картці) */
 function exampleFor(text, word) {
   const t = String(text || '').replace(/\*\*/g, ''); if (t.includes('___')) return '';
-  const parts = t.split(/(?<=[.!?…])\s+/); const hit = parts.find(x => x.toLowerCase().includes(word.toLowerCase())) || '';
+  const parts = (t.match(/[^.!?…]+(?:[.!?…]+|$)/g) || [t]).map(x => x.trim()).filter(Boolean); const hit = parts.find(x => x.toLowerCase().includes(word.toLowerCase())) || '';
   return hit.length <= 160 ? hit.replace(/^[–—-]\s*/, '') : '';
 }
 /** чи є слово вже в картках: { L, c, st } для уроку або { mine } для «Моїх слів» */
@@ -1857,6 +1886,7 @@ VIEWS.more = main => {
       h('div', { class: 'spread' }, h('span', null, 'Я вчу: ', h('b', null, 'уроки з ' + focusNum() + '-го')), h('button', { class: 'btn ghost small', onclick: chooseFocus }, 'Змінити')),
       !onCourse() ? null : h('div', { class: 'spread' }, h('span', null, 'Курс зараз на уроці: ', h('b', null, courseNum())), canEdit() || !CLOUD ? h('button', { class: 'btn ghost small', onclick: chooseCourse }, 'Змінити') : null),
       ttsRow(),
+      !INSTALL_EVT && !isStandalone() && (IS_IOS || (IS_MAC && IS_SAFARI)) ? h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('span', null, 'Застосунок: ', h('b', null, 'не додано')), h('span', { class: 'tiny muted' }, IS_IOS ? 'На Початковому екрані — на весь екран і зі сповіщеннями.' : 'У Dock — окремим вікном.')), h('a', { class: 'btn ghost small', href: '#help-apple' }, 'Як додати')) : null,
       INSTALL_EVT && !isStandalone() ? h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('span', null, 'Застосунок: ', h('b', null, 'не встановлено')), h('span', { class: 'tiny muted' }, 'Окрема іконка, весь екран, надійніші сповіщення.')), h('button', { class: 'btn ghost small', onclick: () => installApp(() => render()) }, 'Встановити')) : null,
       h('div', { class: 'spread' }, h('span', null, 'Звуки відповідей: ', h('b', null, S.settings.sound === false ? 'вимкнено' : 'увімкнено')), h('button', { class: 'btn ghost small', onclick: () => { S.settings.sound = S.settings.sound === false; save(); render(); if (S.settings.sound !== false) sfx('ok'); } }, S.settings.sound === false ? 'Увімкнути' : 'Вимкнути')),
       h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px' }, h('span', null, 'Повтор помилок у кінці сесії: ', h('b', null, retryOn() ? 'увімкнено' : 'вимкнено')), h('span', { class: 'tiny muted' }, retryOn() ? 'Неправильну відповідь повториш у кінці сесії; правильно — і вона не піде в «Помилки».' : 'Неправильні відповіді одразу йдуть у розділ «Помилки».')),
@@ -1971,7 +2001,7 @@ async function ntRefreshSub() {
   if (!cur || cur.sub.endpoint !== j.endpoint) ntSet({ devices: Object.assign({}, NT.devices, { [DEV]: { sub: { endpoint: j.endpoint, keys: j.keys }, ua: devLabel(), ts: Date.now() } }) });
 }
 async function ntEnableHere() {
-  if (!pushSupported()) { toast('Цей браузер не підтримує сповіщення'); return; }
+  if (!pushSupported()) { toast(pushHint()); return; }
   try {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { toast(perm === 'denied' ? 'Сповіщення заблоковані в браузері' : 'Дозвіл не надано'); render(); return; }
@@ -1994,7 +2024,7 @@ function notifyCard() {
   const tIn = h('input', { type: 'time', class: 'txt', step: 300, value: NT.daily, 'aria-label': 'Час щоденного нагадування', style: 'width:130px;padding:8px 10px', disabled: !NT.dailyOn || !NT.on, onchange: e => { if (e.target.value) ntSet({ daily: e.target.value }); toast('Щоденне нагадування о ' + e.target.value); } });
   const cSel = h('select', { class: 'txt', 'aria-label': 'За скільки хвилин', style: 'width:130px;padding:8px 10px', disabled: !NT.cls || !NT.on, onchange: e => { ntSet({ cls: +e.target.value }); toast('Нагадування за ' + e.target.value + ' хв до заняття'); } }, [15, 30, 60, 90, 120].map(m => h('option', { value: m, selected: m === (NT.cls || 60) }, m < 60 ? m + ' хв' : m === 60 ? '1 год' : m === 90 ? '1,5 год' : '2 год')));
   return h('div', { class: 'card settings' }, h('div', { class: 'spread wrap' }, h('h3', null, 'Сповіщення'), h('a', { class: 'small b', href: '#help-notif' }, 'Як налаштувати')),
-    !sup ? h('p', { class: 'small muted' }, 'Цей браузер не підтримує сповіщення. На iPhone вони запрацюють пізніше, через «На екран Додому».') :
+    !sup ? h('div', { class: 'col', style: 'gap:6px' }, h('p', { class: 'small muted', style: 'margin:0' }, pushHint()), IS_IOS && !isStandalone() ? h('a', { class: 'small b', href: '#help-apple' }, 'Як додати на Початковий екран →') : null) :
       h('div', { class: 'spread' }, h('span', null, 'Цей пристрій (' + devLabel() + '): ', h('b', null, here ? 'увімкнено' : 'вимкнено')), h('button', { class: 'btn small ' + (here ? 'ghost' : ''), onclick: here ? ntDisableHere : ntEnableHere }, here ? 'Вимкнути тут' : 'Увімкнути тут')),
     denied ? h('div', { class: 'note small' }, 'Браузер заблокував сповіщення для цього сайту. Дозволь їх у налаштуваннях сайту (значок біля адреси → Сповіщення → Дозволити), потім натисни «Увімкнути тут».') : null,
     h('div', { class: 'col', style: 'gap:12px;opacity:' + (NT.on ? 1 : .55) },
@@ -2120,7 +2150,7 @@ function onboarding(again) {
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
       const what = 'Щоденне нагадування о ' + NT.daily + (onCourse() && NT.cls ? ', про заняття — за ' + NT.cls + ' хв' : '') + '.';
       let st;
-      if (!sup) st = h('div', { class: 'note small' }, ios ? 'На iPhone сповіщення поки не працюють — ми це доробляємо. Решта платформи працює повністю.' : 'Цей браузер не підтримує сповіщення. У Chrome вони працюють.');
+      if (!sup) st = h('div', { class: 'note small' }, pushHint() + (IS_IOS && !isStandalone() ? ' Як це зробити — на наступному кроці.' : ''));
       else if (here) st = ok('Сповіщення увімкнено на цьому пристрої', what + ' Змінити — «Ще» → «Сповіщення».');
       else if (denied) st = h('div', { class: 'note small' }, 'Браузер заблокував сповіщення для цього сайту. Дозволь їх: значок біля адреси → Сповіщення → Дозволити. Потім «Ще» → «Сповіщення» → «Увімкнути тут».');
       else { const b = h('button', { class: 'btn wide', onclick: async () => { b.disabled = true; b.textContent = 'Вмикаю…'; await ntEnableHere(); track('onb', { a: 'notif', ok: NT.devices && NT.devices[DEV] ? 1 : 0 }); if (ONB) draw(); } }, 'Увімкнути сповіщення'); st = h('div', { class: 'col', style: 'gap:6px' }, b, h('span', { class: 'tiny muted', style: 'text-align:center' }, 'Браузер спитає дозвіл — натисни «Дозволити». ' + what)); }
@@ -2132,7 +2162,7 @@ function onboarding(again) {
       let app;
       if (isStandalone()) app = ok('Ти вже відкрив платформу як застосунок');
       else if (INSTALL_EVT) app = h('div', { class: 'col', style: 'gap:8px' }, h('p', { class: 'small' }, 'Окрема іконка, весь екран і надійніші сповіщення.'), h('button', { class: 'btn ghost', onclick: () => installApp(() => { if (ONB) draw(); }) }, 'Встановити застосунок'));
-      else app = h('p', { class: 'small' }, ios ? 'У Safari: «Поділитися» → «На екран «Додому»».' : andr ? 'У Chrome: меню ⋮ → «Додати на головний екран» або «Встановити застосунок».' : 'У Chrome чи Edge: значок встановлення праворуч в адресному рядку.');
+      else app = h('div', { class: 'col', style: 'gap:6px' }, h('p', { class: 'small', style: 'margin:0' }, installHint()), ios ? h('p', { class: 'tiny muted', style: 'margin:0' }, 'Лише так на iPhone працюватимуть сповіщення.') : null);
       let voice;
       if (SK_VOICE) voice = h('div', { class: 'col', style: 'gap:8px' }, ok('Словацька озвучка є', 'Голос: ' + SK_VOICE.name + '. Кнопка динаміка озвучує слова й речення.'), h('button', { class: 'btn ghost small', style: 'align-self:flex-start', onclick: () => { if (!say('Ahoj! Vitaj na kurze slovenčiny.')) toast('Озвучку вимкнено в «Ще»'); } }, h('span', { class: 'row', style: 'gap:6px' }, icon('speak'), 'Послухати')));
       else if (!VOICE_READY && 'speechSynthesis' in window) voice = h('p', { class: 'small muted' }, 'Перевіряю, чи є словацький голос…');
@@ -2393,10 +2423,20 @@ function helpSections() {
       ['ul', '«Ще» → **«Сповіщення»** → «Увімкнути». Це треба зробити **на кожному пристрої окремо** й дозволити сповіщення, коли браузер спитає.', '**Щоденне нагадування** приходить о вибраній годині. Якщо сесію на сьогодні вже пройдено — не приходить.', course ? '**Про заняття** — за вибрану кількість хвилин до початку. Перенесення враховуються.' : null, '**«Тест»** — пробне сповіщення протягом хвилини-двох.', '«Вимкнути всі сповіщення» — тимчасово вимикає все, налаштування зберігаються.'],
       ['note', '**Немає вібрації на Android?** Налаштування телефону → Застосунки → Chrome (або встановлений застосунок «slovenčina») → Сповіщення → канал цього сайту → увімкни вібрацію. Android ігнорує вібрацію, яку просить сайт, — вона налаштовується лише там.'],
       'Якщо браузер **заблокував** сповіщення: натисни значок замка біля адреси сайту → Сповіщення → Дозволити.',
-      'Якщо нагадування не приходять: зроби «Тест»; перевір, чи телефон не в режимі економії заряду для Chrome; на iPhone сповіщення поки не підтримуються (версія для iPhone в роботі).'] },
+      'Якщо нагадування не приходять: зроби «Тест»; перевір, чи телефон не в режимі економії заряду для Chrome.',
+      '**iPhone і iPad:** сповіщення працюють лише в застосунку з Початкового екрана (iOS 16.4+) — див. розділ «iPhone, iPad і Mac». Вібрацію там налаштовує сама система: Параметри → Сповіщення → Slovenčina.'] },
     { id: 'install', t: 'Встановити як застосунок', b: [
       'Платформа працює в браузері, але її можна поставити як звичайний застосунок: відкривається на весь екран, швидше, і сповіщення надійніші.',
-      ['ul', '**Android (Chrome):** меню ⋮ → «Додати на головний екран» або «Встановити застосунок».', '**Комп\'ютер (Chrome чи Edge):** значок встановлення праворуч в адресному рядку.', '**iPhone чи iPad (Safari):** «Поділитися» → «На екран «Додому»». Версію для iPhone ще доробляємо, тож можливі дрібні незручності.']] },
+      ['ul', '**Android (Chrome):** меню ⋮ → «Додати на головний екран» або «Встановити застосунок».', '**Комп\'ютер (Chrome чи Edge):** значок встановлення праворуч в адресному рядку.', '**iPhone чи iPad (Safari):** «Поширити» → «На Початковий екран». Докладно — у розділі «iPhone, iPad і Mac».', '**Mac (Safari):** «Файл» → «Додати в Dock».']] },
+    { id: 'apple', t: 'iPhone, iPad і Mac', b: [
+      'Платформа повністю працює в **Safari**. Але **сповіщення на iPhone й iPad** бувають лише в застосунку з Початкового екрана (iOS/iPadOS 16.4 і новіші), тож краще його додати:',
+      ['ul', '**iOS 26 і новіші:** у Safari натисни **«•••»** праворуч від адреси → **«Поширити»** → **«На Початковий екран»**. Перемикач **«Відкрити як вебпрограму»** має бути увімкнений → **«Додати»**.', '**iOS 16–18:** кнопка **«Поширити»** (квадрат зі стрілкою) → **«На Початковий екран»** → **«Додати»**.', 'Відкрий платформу **з іконки** й увійди через Google **ще раз**: застосунок на Початковому екрані не бачить входу з Safari. Прогрес той самий.', 'Далі «Ще» → «Сповіщення» → **«Увімкнути»** → **«Дозволити»**.'],
+      '**Mac:** у Safari — «Файл» → **«Додати в Dock»** (macOS Sonoma і новіші); у Chrome — значок встановлення в адресному рядку. Сповіщення на Mac працюють і просто в Safari чи Chrome.',
+      '**Словацька клавіатура** (щоб легко писати ľ, ô, ŕ):',
+      ['ul', '**iPhone:** Параметри → Загальні → Клавіатура → Клавіатури → «Додати нову клавіатуру» → **Словацька**. Перемикай кнопкою з глобусом.', '**Mac:** Системні параметри → Клавіатура → Джерела введення → «Змінити» → «+» → **Словацька**. Або затисни літеру (наприклад, «c») — з\'являться варіанти з рисками й гачками.', 'А ще в кожній вправі під полем відповіді є кнопки з усіма словацькими літерами.'],
+      '**Озвучка:** голос **Laura** — див. розділ «Словацька озвучка».',
+      '**Не чути звуків чи озвучки на iPhone?** Перевір гучність і перемикач беззвучного режиму збоку телефона.',
+      ['note', '**Не вдається увійти в застосунку з Початкового екрана?** Спробуй ще раз: вікно Google має відкритися поверх застосунку й закритися саме. Якщо не виходить — користуйся платформою просто в Safari (усе працює, крім сповіщень) і напиши Дімі, яка в тебе версія iOS.']] },
     { id: 'sync', t: 'Кілька пристроїв, інтернет і оновлення', b: [
       ['ul', 'Прогрес зберігається в хмарі. Заходь **тим самим акаунтом Google** — і все буде однаковим на телефоні й комп\'ютері.', 'Незавершену сесію можна продовжити на іншому пристрої.', 'Без інтернету займатися можна: зміни відправляться, щойно з\'явиться зв\'язок.', 'Стан збереження видно в «Ще» → «Синхронізація»; «Зберегти зараз» відправляє примусово.'],
       '**Оновлення.** Коли виходить нова версія, внизу з\'являється плашка **«Доступна нова версія»** — натисни «Оновити», прогрес збережеться. Під час вправи плашка не заважає: з\'явиться після сесії. Перевірити вручну — «Ще» → «Перевірити оновлення» (внизу сторінки, біля номера версії).'] },
@@ -2850,6 +2890,23 @@ VIEWS.howto = main => {
 };
 
 /* ---------- старт ---------- */
+/** вхід через Google. На iPhone у застосунку з Початкового екрана вікно входу іноді не повертає результат —
+   тоді після невдачі показуємо, що робити (і рахуємо це в аналітиці, щоб знати, як часто таке буває) */
+let SIGN_FAILS = 0;
+function signInFlow(Cl) {
+  const t0 = Date.now();
+  Cl.signIn().catch(e => {
+    const code = e && e.code || '', quick = Date.now() - t0 < 1500;
+    const closed = code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request';
+    if (closed && !(IS_IOS && isStandalone())) return;
+    SIGN_FAILS++;
+    try { const q = JSON.parse(localStorage.getItem('sk.signFails') || '[]'); q.push({ t: Date.now(), code, ios: iosVer(), pwa: isStandalone() ? 1 : 0 }); localStorage.setItem('sk.signFails', JSON.stringify(q.slice(-10))); } catch (x) { }
+    const hint = $('#gate-hint'); if (!hint) { if (!closed) toast('Вхід не вдався: ' + (code || e.message)); return; }
+    hint.hidden = false;
+    if (IS_IOS && isStandalone() && (SIGN_FAILS > 1 || !closed || quick)) hint.replaceChildren(h('b', null, 'Не виходить увійти тут? '), 'Відкрий у Safari адресу ' + location.host + location.pathname.replace(/index\.html$/, '') + ' й увійди там — усе працює, крім сповіщень. І напиши Дімі (iOS ' + iosVerS() + ', ' + (code || 'без коду') + ').');
+    else if (!closed) hint.textContent = 'Вхід не вдався: ' + (code || e.message) + '. Спробуй ще раз.';
+  });
+}
 function gate(...kids) {
   let g = $('#gate'); if (!g) { g = h('div', { class: 'picker', id: 'gate' }); document.body.append(g); }
   $('#app').hidden = true; $('#bottom').hidden = true;
@@ -2879,7 +2936,8 @@ async function cloudBoot() {
     if (!user) {
       UID = null; started = false;
       gate(h('h1', null, 'Вхід'),
-        h('button', { class: 'btn wide', onclick: () => Cl.signIn().catch(e => { if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Вхід не вдався: ' + (e.code || e.message)); }) }, 'Увійти через Google'));
+        h('button', { class: 'btn wide', onclick: () => signInFlow(Cl) }, 'Увійти через Google'),
+        IS_IOS && isStandalone() ? h('p', { class: 'small muted', id: 'gate-hint' }, 'Відкриється вікно Google поверх застосунку. Після входу воно закриється саме.') : h('p', { class: 'small muted', id: 'gate-hint', hidden: true }));
       return;
     }
     /* список учасників і ролей з бази; адмін при першому вході після оновлення створює його сам */
@@ -2930,6 +2988,8 @@ async function cloudBoot() {
     ungate(); render();
     track('open', Object.assign(devInfo(), { role: roleOf(PROFILE), d: DEV })); ttsReport();
     updDone(); setTimeout(() => checkUpdate(true), 30000);
+    /* невдалі спроби входу (до входу аналітика ще не пишеться) — відправляємо тепер */
+    try { const q = JSON.parse(localStorage.getItem('sk.signFails') || '[]'); q.forEach(x => track('signfail', x)); localStorage.removeItem('sk.signFails'); } catch (e) { }
     const ntP = ntLoad().then(() => { if (ROUTE === 'more') render(); });
     repWatch();
     /* знайомство для нового учасника: один раз, коли ще немає жодного прогресу */
