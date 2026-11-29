@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.3.2 (28.11.2026)';
+const APP_VERSION = '4.3.3 (29.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -549,13 +549,29 @@ setTimeout(() => {
   if (PROFILE && $('#side')) { if ($('#player').hidden && (ROUTE.split('-')[0] === 'more' || (!had && SK_VOICE))) render(); else renderNav(ROUTE.split('-')[0]); }
 }, 4000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !SK_VOICE) { findVoice(); if (SK_VOICE) { ttsReport(); if (PROFILE && $('#side') && $('#player').hidden) render(); } } });
-function stopSpeech() { try { speechSynthesis.cancel(); } catch (e) { } }
+function stopSpeech() { try { speechSynthesis.cancel(); } catch (e) { } spkDone(); }
+/* що зараз озвучується: повторне натискання тієї самої кнопки зупиняє читання */
+let SPK = null;
+function spkDone() { if (SPK && SPK.btn && SPK.btn.isConnected) { SPK.btn.classList.remove('speaking'); SPK.btn.setAttribute('aria-pressed', 'false'); } SPK = null; }
+function sayToggle(text, rate, btn) {
+  if (!SK_VOICE || S.settings.tts === false) return false;
+  const t = String(text).replace(/\(.*?\)/g, '');
+  try {
+    if (btn && SPK && SPK.btn === btn) { speechSynthesis.cancel(); spkDone(); return true; }
+    speechSynthesis.cancel(); spkDone();
+    const u = new SpeechSynthesisUtterance(t); u.voice = SK_VOICE; u.lang = SK_VOICE.lang; u.rate = rate || 0.9;
+    const me = { t, btn }; SPK = me;
+    if (btn) { btn.classList.add('speaking'); btn.setAttribute('aria-pressed', 'true'); }
+    u.onend = u.onerror = () => { if (SPK === me) spkDone(); };
+    speechSynthesis.speak(u); return true;
+  } catch (e) { return false; }
+}
 try { findVoice(); speechSynthesis.onvoiceschanged = () => { const had = !!SK_VOICE, ready = VOICE_READY; findVoice(); ttsReport(); if (ONB) ONB.draw(); if (!PROFILE || !$('#side')) return; if (!had && SK_VOICE && $('#player').hidden) render(); else if (!ready && VOICE_READY && !SK_VOICE) { if (ROUTE.split('-')[0] === 'more' && $('#player').hidden) render(); else renderNav(ROUTE.split('-')[0]); } }; } catch (e) { }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopSpeech(); });
 window.addEventListener('pagehide', stopSpeech);
 function speakBtn(text, light) {
   if (!SK_VOICE || S.settings.tts === false) return null;
-  return h('button', { class: 'iconbtn', 'aria-label': 'Озвучити', style: light ? 'color:#fff' : null, onclick: () => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\(.*?\)/g, '')); u.voice = SK_VOICE; u.lang = SK_VOICE.lang; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) { } } }, icon('speak'));
+  return h('button', { class: 'iconbtn spk', type: 'button', 'aria-label': 'Озвучити (ще раз — зупинити)', 'aria-pressed': 'false', style: light ? 'color:#fff' : null, onclick: e => sayToggle(text, 0.9, e.currentTarget) }, icon('speak'));
 }
 
 /* ---------- блоки шпаргалок ---------- */
@@ -758,8 +774,12 @@ function feedback(it, res) {
   if (res.why) fb.append(h('div', null, h('b', null, (it.task && it.task.whyLabel) || 'Чому: '), it.task && it.task.whyLabel ? h('span', { lang: 'sk' }, tapText(res.why, fpop)) : rich(res.why)));
   if ((res.status === 'bad' && res.answer) || (it.task && it.task.whyLabel)) fb.append(fpop);
   if (res.status !== 'ok' && it.mkey) fb.append(h('div', { class: 'tiny' }, res.status === 'bad' && retryOn() && !it.retry ? 'Повториш його в кінці сесії. Правильно — і воно не піде в «Помилки».' : 'Завдання збережено в «Помилки».'));
-  if (res.status !== 'ok' && aiOn()) fb.append(aiExplainBtn(it, res));
-  if (res.status !== 'ok' && CLOUD) fb.append(h('button', { class: 'link tiny replink', onclick: () => reportDialog(it) }, icon('flag'), 'Повідомити про проблему'));
+  if (res.status !== 'ok') {
+    const act = h('div', { class: 'fbact' });
+    if (aiOn()) act.append(aiExplainBtn(it, res));
+    if (CLOUD) act.append(h('button', { class: 'link tiny replink', type: 'button', onclick: () => reportDialog(it) }, icon('flag'), 'Повідомити про проблему'));
+    if (act.childNodes.length) fb.append(act);
+  }
   /* новинка: один раз, при першій неправильній відповіді */
   if (res.status === 'bad' && !(S.news && S.news.retry)) {
     const inner = $('#pl-body .pl-inner');
@@ -1211,7 +1231,7 @@ RENDER.input = (it, root) => {
 };
 
 /* ---------- нові типи: переклад, складання, диктант, говоріння ---------- */
-function say(text, rate) { if (!SK_VOICE || S.settings.tts === false) return false; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text).replace(/\(.*?\)/g, '')); u.voice = SK_VOICE; u.lang = SK_VOICE.lang; u.rate = rate || 0.9; speechSynthesis.speak(u); return true; } catch (e) { return false; } }
+function say(text, rate) { if (!SK_VOICE || S.settings.tts === false) return false; try { speechSynthesis.cancel(); spkDone(); const u = new SpeechSynthesisUtterance(String(text).replace(/\(.*?\)/g, '')); u.voice = SK_VOICE; u.lang = SK_VOICE.lang; u.rate = rate || 0.9; speechSynthesis.speak(u); return true; } catch (e) { return false; } }
 const canSay = () => !!SK_VOICE && S.settings.tts !== false;
 /** речення порівнюються без розділових знаків і регістру */
 function normS(s) { return String(s || '').normalize('NFC').toLowerCase().replace(/[’']/g, "'").replace(/[.,!?;:„“"”«»()…–—]/g, ' ').replace(/\s-\s/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -1224,12 +1244,16 @@ function checkSent(val, answers) {
 }
 /** кнопка «мій варіант теж правильний»: переклад має багато варіантів */
 function ownRight(it, val) {
-  const own = ownRightBtn(it, val);
-  if (!aiOn() || !val || !val.trim() || !it.task || !it.task.a) return own;
-  return h('div', { class: 'row wrap', style: 'gap:4px 14px;align-items:baseline' }, aiJudgeBtn(it, val, own), own);
+  /* з ШІ ручна кнопка не потрібна: «Перевірити мій варіант» сам зарахує правильний переклад */
+  if (!aiOn() || !val || !val.trim() || !it.task || !it.task.a) return ownRightBtn(it, val);
+  return aiJudgeBtn(it, val);
+}
+/** зарахувати власний варіант перекладу: рахунок, «Помилки», запам'ятати варіант */
+function ownAccept(it, val) {
+  PL.stats.bad = Math.max(0, PL.stats.bad - 1); PL.stats.ok++; if (it.task && it.task.sid) { S.sent = S.sent || {}; S.sent[it.task.sid] = today(); } if (it.mkey && val && val.trim()) { S.accepted = S.accepted || {}; S.accepted[it.mkey] = [...new Set((S.accepted[it.mkey] || []).concat(val.trim()))].slice(-8); } if (it.mkey) delete S.mistakes[it.mkey]; save(); track('own', { k: it.mkey || '', u: val || '' }); const ri = PL.items.findIndex((x, j) => j > PL.i && x.retry && x.mkey === it.mkey); if (ri > 0) { PL.items.splice(ri, 1); PL.total--; progressUI(); }
 }
 function ownRightBtn(it, val) {
-  return h('button', { class: 'link', style: 'margin-top:6px', onclick: e => { PL.stats.bad = Math.max(0, PL.stats.bad - 1); PL.stats.ok++; if (it.task && it.task.sid) { S.sent = S.sent || {}; S.sent[it.task.sid] = today(); } if (it.mkey && val && val.trim()) { S.accepted = S.accepted || {}; S.accepted[it.mkey] = [...new Set((S.accepted[it.mkey] || []).concat(val.trim()))].slice(-8); } if (it.mkey) delete S.mistakes[it.mkey]; save(); track('own', { k: it.mkey || '', u: val || '' }); const ri = PL.items.findIndex((x, j) => j > PL.i && x.retry && x.mkey === it.mkey); if (ri > 0) { PL.items.splice(ri, 1); PL.total--; progressUI(); } e.target.replaceWith(h('span', { class: 'tiny' }, 'Зараховано й запам\'ятано: наступного разу цей варіант прийметься одразу. Якщо сумніваєшся — подивись в інтернеті або спитай в ШІ.')); } }, 'Мій варіант теж правильний');
+  return h('button', { class: 'link small', type: 'button', onclick: e => { ownAccept(it, val); e.currentTarget.replaceWith(h('span', { class: 'tiny' }, 'Зараховано й запам\'ятано: наступного разу цей варіант прийметься одразу.')); } }, 'Мій варіант теж правильний');
 }
 function sentInput(root, label) {
   const inp = h('textarea', { class: 'answer', id: 'ans', rows: 2, autocomplete: 'off', autocapitalize: 'sentences', spellcheck: 'false', lang: 'sk', 'aria-label': label, oninput: () => enablePrimary(inp.value.trim().length > 0) });
@@ -1242,7 +1266,7 @@ function sentCheck(it, inp, answers, extra) {
   const res = checkSent(inp.value, answers.concat(acc)); res.why = it.task.why;
   inp.classList.add(res.status === 'ok' ? 'ok' : 'bad'); inp.readOnly = true;
   feedback(it, res);
-  if (res.status === 'bad' && extra) { const fb = $('#pl-foot .fb'); if (fb) fb.append(extra(inp.value)); }
+  if (res.status === 'bad' && extra) { const fb = $('#pl-foot .fb'); if (fb) { const x = extra(inp.value), act = fb.querySelector('.fbact'), rep = act && act.querySelector('.replink'); if (rep) act.insertBefore(x, rep); else if (act) act.append(x); else fb.append(x); } }
 }
 const enterKeys = check => e => { if (e.key === 'Enter' && !e.shiftKey && !PL.ctl.locked) { check(); return true; } };
 
@@ -1287,7 +1311,7 @@ RENDER.dict = (it, root) => {
     return { primary: { label: 'Перевірити', fn: check, disabled: true, keys: 'Enter · перевірити' }, focus: inp, keys: enterKeys(check) };
   }
   put(root, h('h1', null, 'Диктант: запиши, що чуєш'),
-    h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: () => say(t.sk, 0.9) }, icon('speak'), ' Слухати'), h('button', { class: 'btn ghost small', onclick: () => say(t.sk, 0.6) }, 'Повільніше')));
+    h('div', { class: 'row wrap' }, h('button', { class: 'btn small spk', onclick: e => sayToggle(t.sk, 0.9, e.currentTarget) }, icon('speak'), 'Слухати'), h('button', { class: 'btn ghost small spk', onclick: e => sayToggle(t.sk, 0.6, e.currentTarget) }, 'Повільніше')));
   const hw = t.uk ? hintEl({ uk: t.uk }) : null; if (hw) put(root, hw);
   const inp = sentInput(root, 'Що ти почув');
   setTimeout(() => { if (inp.isConnected) say(t.sk, 0.9); }, 350);
@@ -1303,7 +1327,7 @@ RENDER.speak = (it, root) => {
   const uk = h('div', { class: 'muted small', hidden: true }, t.uk || '');
   put(root, txt);
   const row = h('div', { class: 'row wrap' });
-  if (voice) row.append(h('button', { class: 'btn small' + (hide ? '' : ' ghost'), onclick: () => say(t.sk, 0.85) }, icon('speak'), hide ? ' Слухати' : ' Як звучить правильно'));
+  if (voice) row.append(h('button', { class: 'btn small spk' + (hide ? '' : ' ghost'), onclick: e => sayToggle(t.sk, 0.85, e.currentTarget) }, icon('speak'), hide ? 'Слухати' : 'Як звучить правильно'));
   if (hide) row.append(h('button', { class: 'btn ghost small', onclick: e => { txt.hidden = false; e.target.remove(); } }, 'Показати текст'));
   if (t.uk) row.append(h('button', { class: 'link', onclick: e => { uk.hidden = false; e.target.remove(); } }, 'Переклад'));
   put(root, row, uk, h('p', { class: 'muted small' }, voice ? (hide ? 'Повтори 2–3 рази, намагайся тримати темп і наголос на першому складі.' : 'Прочитай сам, потім послухай і порівняй. Наголос завжди на першому складі.') : 'Наголос завжди на першому складі; довгі голосні (á, é, í) тягни довше.'));
@@ -2415,18 +2439,18 @@ function aiExplainBtn(it, res) {
     const host = $('#pl-body'); if (!host || PL.cur !== it) return;
     const box = aiBox(h('div', { class: 'small', style: 'white-space:pre-wrap' }, rich(String(j.out || ''))));
     (host.querySelector('.pl-inner') || host).append(box); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); b.remove();
-  }, 'link tiny aib');
+  }, 'link small aib');
 }
 /** «Перевірити мій варіант» у перекладі: ШІ вирішує, чи переклад правильний; так — зараховуємо, як «Мій варіант теж правильний» */
-function aiJudgeBtn(it, val, ownBtn) {
+function aiJudgeBtn(it, val) {
   return aiButton('Перевірити мій варіант · ШІ', async b => {
     const j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [], user: val });
     const ok = !!(j.out && j.out.ok), why = String((j.out && j.out.why) || '');
-    if (ok && ownBtn.isConnected) ownBtn.click();
+    if (ok && PL.cur === it && !it._own) { it._own = true; ownAccept(it, val); }
     const host = $('#pl-body'); if (!host || PL.cur !== it) return;
     const box = aiBox(h('div', { class: 'small b', style: 'color:' + (ok ? 'var(--green-t)' : 'var(--orange-ink)') }, ok ? '✓ Твій варіант правильний — зараховано.' : '✗ Так не можна.'), why ? h('div', { class: 'small' }, rich(why)) : null);
     (host.querySelector('.pl-inner') || host).append(box); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); b.remove();
-  }, 'link aib');
+  }, 'link small aib');
 }
 /** «Мої тексти»: перевірка й допомога з текстом */
 function aiTextTools(ta, ti) {
