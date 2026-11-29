@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.3.4 (29.11.2026)';
+const APP_VERSION = '4.3.5 (29.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -75,6 +75,10 @@ const I = {
 
 /* ---------- утиліти ---------- */
 const $ = (s, r = document) => r.querySelector(s);
+/* null/false серед дітей ніколи не показуються текстом «null» (append, replaceChildren, prepend) */
+for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of ['append', 'prepend', 'replaceChildren']) {
+  const orig = P[m]; if (typeof orig === 'function') P[m] = function (...a) { return orig.apply(this, a.filter(x => x != null && x !== false)); };
+}
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   if (attrs && attrs.lang === 'sk' && (tag === 'input' || tag === 'textarea') && !('autocorrect' in attrs)) { el.setAttribute('autocorrect', 'off'); if (!('spellcheck' in attrs)) el.setAttribute('spellcheck', 'false'); }

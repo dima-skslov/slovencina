@@ -527,3 +527,10 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 .anlog-row{display:flex;gap:10px;padding:3px 0;border-bottom:1px solid var(--line)}
 .anlog-row.warn{color:var(--orange-t)}
 .anlog-t{flex:none;color:var(--muted);font-variant-numeric:tabular-nums;width:64px}
+/* картка перекладу слова: на телефоні кнопки в один рядок */
+@media (max-width:520px){
+  .pop{padding:10px 8px 10px 12px;gap:6px}
+  .pop .row.wrap{gap:6px !important}
+  .pop .iconbtn{width:36px;height:40px}
+  .popbtn{padding:6px 10px;font-size:14px;white-space:nowrap}
+}
