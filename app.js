@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.4.7 (30.11.2026)';
+const APP_VERSION = '4.4.9 (30.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -921,7 +921,7 @@ function devInfo() {
    картки, LEX_EXTRA і службові слова. Перебудовується, коли додається урок. */
 let WIDX = null;
 const CASE_AB = ['N', 'G', 'D', 'A', 'L', 'I'];
-const WORD_EXTRA = { streda: 'середа', neskôr: 'пізніше', skôr: 'раніше', niekde: 'десь', bolí: 'болить', bojí: 'боїться', letia: 'летять', pite: 'пийте', hovor: 'говори', nehovor: 'не говори', kúp: 'купи', prídi: 'прийди', vraví: 'каже', akých: 'яких', akou: 'якою', akom: 'якому', úloha: 'завдання', pravidlo: 'правило', pero: 'ручка', slovník: 'словник', farba: 'колір', list: 'лист', vrch: 'вершина, гора', hobby: 'хобі', kúpil: 'купив', kúpila: 'купила', prišiel: 'прийшов', prišla: 'прийшла', prišli: 'прийшли', išiel: 'пішов', išla: 'пішла', šiel: 'пішов', išli: 'пішли', pôjde: 'піде', pôjdem: 'піду', pôjdeme: 'підемо', nepôjde: 'не піде', stretneme: 'зустрінемося', stretnem: 'зустріну', prídem: 'прийду', prídeš: 'прийдеш', príde: 'прийде', prídeme: 'прийдемо', prídete: 'прийдете', prídu: 'прийдуть', mirko: 'Мірко (ім\'я)', nataša: 'Наташа', petra: 'Петра; Петер (G)', pršalo: 'йшов дощ', prší: 'іде дощ', sneží: 'іде сніг', prvý: 'перший', druhý: 'другий', tretí: 'третій', štvrtý: 'четвертий', piaty: "п'ятий", šiesty: 'шостий', siedmy: 'сьомий', ôsmy: 'восьмий', deviaty: "дев'ятий", desiaty: 'десятий', fajčiť: 'курити', nefajčí: 'не курить', guma: 'гумка', dvere: 'двері', mačka: 'кішка', spí: 'спить', bežím: 'біжу', sadnime: 'сядьмо', vieš: 'знаєш, умієш', viem: 'знаю, умію', vie: 'знає, уміє', nevie: 'не знає, не вміє', smie: 'може (дозволено)', nesmie: 'не можна (йому, їй)', svetlá: 'світла; світло (мн.)', starosti: 'турботи', pohovorím: 'поговорю', úlohy: 'завдання (мн.)', pravdu: 'правду', farby: 'кольори', najlepšia: 'найкраща', menšia: 'менша', väčšia: 'більша', mladšia: 'молодша', staršia: 'старша', vyšší: 'вищий', nižší: 'нижчий' };
+const WORD_EXTRA = { streda: 'середа', neskôr: 'пізніше', skôr: 'раніше', niekde: 'десь', bolí: 'болить', bojí: 'боїться', letia: 'летять', pite: 'пийте', hovor: 'говори', nehovor: 'не говори', kúp: 'купи', prídi: 'прийди', vraví: 'каже', akých: 'яких', akou: 'якою', akom: 'якому', úloha: 'завдання', pravidlo: 'правило', pero: 'ручка', slovník: 'словник', farba: 'колір; фарба', list: 'лист; аркуш, листок', vrch: 'вершина, гора', hobby: 'хобі', kúpil: 'купив', kúpila: 'купила', prišiel: 'прийшов', prišla: 'прийшла', prišli: 'прийшли', išiel: 'пішов', išla: 'пішла', šiel: 'пішов', išli: 'пішли', pôjde: 'піде', pôjdem: 'піду', pôjdeme: 'підемо', nepôjde: 'не піде', stretneme: 'зустрінемо (stretneme sa — зустрінемося)', stretnem: 'зустріну', prídem: 'прийду', prídeš: 'прийдеш', príde: 'прийде', prídeme: 'прийдемо', prídete: 'прийдете', prídu: 'прийдуть', mirko: 'Мірко (ім\'я)', nataša: 'Наташа', petra: 'Петра; Петер (G)', pršalo: 'йшов дощ', prší: 'іде дощ', sneží: 'іде сніг', prvý: 'перший', druhý: 'другий', tretí: 'третій', štvrtý: 'четвертий', piaty: "п'ятий", šiesty: 'шостий', siedmy: 'сьомий', ôsmy: 'восьмий', deviaty: "дев'ятий", desiaty: 'десятий', fajčiť: 'курити', nefajčí: 'не курить', guma: 'гумка', dvere: 'двері', mačka: 'кішка', spí: 'спить', bežím: 'біжу', sadnime: 'сядьмо', vieš: 'знаєш, умієш', viem: 'знаю, умію', vie: 'знає, уміє', nevie: 'не знає, не вміє', smie: 'може (дозволено)', nesmie: 'не можна (йому, їй)', svetlá: 'світла; світло (мн.)', starosti: 'турботи', pohovorím: 'поговорю', úlohy: 'завдання (мн.)', pravdu: 'правду', farby: 'кольори', najlepšia: 'найкраща', menšia: 'менша', väčšia: 'більша', mladšia: 'молодша', staršia: 'старша', vyšší: 'вищий', nižší: 'нижчий' };
 WORD_EXTRA['môžeš'] = 'можеш'; Object.assign(WORD_EXTRA, { šli: 'пішли', nešli: 'не пішли', šla: 'пішла', šlo: 'пішло', nešiel: 'не пішов', nešla: 'не пішла' });
 const FUNC_UK = { a: 'і, а', aj: 'і, також', ale: 'але', alebo: 'або', že: 'що (сполучник)', ako: 'як', kde: 'де', kam: 'куди', kedy: 'коли', čo: 'що', kto: 'хто', prečo: 'чому', koľko: 'скільки', aký: 'який', aká: 'яка', aké: 'яке', v: 'в, у', vo: 'в, у', na: 'на', do: 'до, в', z: 'з', zo: 'з', s: 'з (+I)', so: 'з (+I)', k: 'до (+D)', ku: 'до (+D)', o: 'про (+L); о (час)', po: 'після; по', pri: 'біля (+L)', pre: 'для (+A)', bez: 'без (+G)', od: 'від (+G)', u: 'у, біля (+G)', za: 'за', pred: 'перед', nad: 'над', pod: 'під', medzi: 'між', cez: 'через', okolo: 'навколо, повз', vedľa: 'поруч із (+G)', je: 'є (він, вона, воно)', sú: 'є (вони)', som: 'я є', si: 'ти є; собі', sme: 'ми є', ste: 'ви є', sa: 'себе, -ся', nie: 'ні; не', áno: 'так', už: 'вже', ešte: 'ще', veľmi: 'дуже', tu: 'тут', tam: 'там', dnes: 'сьогодні', zajtra: 'завтра', včera: 'учора', teraz: 'зараз', potom: 'потім', vždy: 'завжди', často: 'часто', nikdy: 'ніколи', ja: 'я', ty: 'ти', on: 'він', ona: 'вона', ono: 'воно', my: 'ми', vy: 'ви', oni: 'вони', ony: 'вони (жін.)', ma: 'мене', ťa: 'тебе', mi: 'мені', ti: 'тобі', mu: 'йому', jej: 'їй; її', ho: 'його', ju: 'її', nás: 'нас', vás: 'вас', ich: 'їх', im: 'їм', môj: 'мій', moja: 'моя', moje: 'моє', tvoj: 'твій', tvoja: 'твоя', náš: 'наш', naša: 'наша', váš: 'ваш', vaša: 'ваша', jeho: 'його', to: 'це, то', ten: 'той, цей', tá: 'та, ця', tento: 'цей', táto: 'ця', toto: 'це', tie: 'ті', ktorý: 'який, котрий', ktorá: 'яка, котра', ktoré: 'яке, котре', veľa: 'багато', málo: 'мало', len: 'тільки', tiež: 'теж', iba: 'лише', prosím: 'будь ласка; прошу', ďakujem: 'дякую', ahoj: 'привіт', dobrý: 'добрий', deň: 'день', ráno: 'ранок, уранці', večer: 'вечір, увечері', mám: 'маю', máš: 'маєш', má: 'має', máme: 'маємо', máte: 'маєте', majú: 'мають', bol: 'був', bola: 'була', bolo: 'було', boli: 'були', bude: 'буде', budem: 'буду', budeš: 'будеш', budeme: 'будемо', budete: 'будете', budú: 'будуть', nemám: 'не маю', nemá: 'не має', ide: 'іде', idem: 'іду', ideme: 'ідемо', idú: 'ідуть', chcem: 'хочу', chce: 'хоче', môžem: 'можу', môže: 'може', musím: 'мушу', musí: 'мусить', rád: 'радий; mám rád = люблю', rada: 'рада; mám rada = люблю', radi: 'раді; máme radi = любимо', pani: 'пані', pán: 'пан', všetko: 'все', všetci: 'всі', niečo: 'щось', nič: 'нічого', niekto: 'хтось', nikto: 'ніхто', tak: 'так', preto: 'тому', lebo: 'бо', keď: 'коли (сполучник)', ak: 'якщо', aby: 'щоб', jeden: 'один', jedna: 'одна', jedno: 'одне', dva: 'два', dve: 'дві', tri: 'три', štyri: 'чотири', päť: "п'ять" };
 function wordIndex() {
@@ -1344,7 +1344,7 @@ RENDER.speak = (it, root) => {
   if (voice) row.append(h('button', { class: 'btn small spk' + (hide ? '' : ' ghost'), onclick: e => sayToggle(t.sk, 0.85, e.currentTarget) }, icon('speak'), hide ? 'Слухати' : 'Як звучить правильно'));
   if (hide) row.append(h('button', { class: 'btn ghost small', onclick: e => { txt.hidden = false; e.target.remove(); } }, 'Показати текст'));
   if (t.uk) row.append(h('button', { class: 'link', onclick: e => { uk.hidden = false; e.target.remove(); } }, 'Переклад'));
-  put(root, row, uk, h('p', { class: 'muted small' }, voice ? (hide ? 'Повтори 2–3 рази, намагайся тримати темп і наголос на першому складі.' : 'Прочитай сам, потім послухай і порівняй. Наголос завжди на першому складі.') : 'Наголос завжди на першому складі; довгі голосні (á, é, í) тягни довше.'));
+  put(root, row, uk, h('p', { class: 'muted small' }, voice ? (hide ? 'Повтори 2–3 рази, намагайся тримати темп і наголос на першому складі.' : 'Прочитай сам, потім послухай і порівняй. Наголос завжди на першому складі.') : 'Наголос завжди на першому складі; довгі голосні (á, é, í, ó, ú, ý) тягни довше.'));
   if (hide) setTimeout(() => { if (txt.isConnected) say(t.sk, 0.85); }, 350);
   return { primary: { label: 'Сказав(-ла)', fn: next } };
 };
@@ -1435,11 +1435,11 @@ const CASES = [
 ];
 const CI = { N: 0, G: 1, D: 2, A: 3, L: 4, I: 5 };
 const PREP_CASE = { do: 'G', z: 'G', zo: 'G', bez: 'G', od: 'G', u: 'G', okrem: 'G', počas: 'G', vedľa: 'G', blízko: 'G', k: 'D', ku: 'D', proti: 'D', oproti: 'D', vďaka: 'D', cez: 'A', pre: 'A', pri: 'L', s: 'I', so: 'I', v: ['L', 'A'], vo: ['L', 'A'], na: ['L', 'A'], o: ['L', 'A'], po: ['L', 'A'], za: ['A', 'I'], pred: ['I', 'A'], nad: ['I', 'A'], pod: ['I', 'A'], medzi: ['I', 'A'] };
-const PREP_NOTE = { v: 'де? → L, куди? → A (рідко)', vo: 'де? → L', na: 'де? → L, куди? → A', o: 'про що? → L, о котрій / за що? → A', po: 'по чому / після → L, по що (піти по) → A', za: 'куди? → A, де? → I', pred: 'де? → I, куди? → A', nad: 'де? → I, куди? → A', pod: 'де? → I, куди? → A', medzi: 'де? → I, куди? → A' };
+const PREP_NOTE = { v: 'де? → L (v meste); дні тижня → A (v pondelok, v stredu)', vo: 'де? → L', na: 'де? → L, куди? → A', o: 'про що? / о котрій? → L (o škole, o piatej); на скільки / про що просити → A (o hodinu neskôr, prosiť o pomoc)', po: 'по чому / після → L, по що (піти по) → A', za: 'куди? → A, де? → I', pred: 'де? → I, куди? → A', nad: 'де? → I, куди? → A', pod: 'де? → I, куди? → A', medzi: 'де? → I, куди? → A' };
 const CNAME = { N: 'називний (N)', G: 'родовий (G)', D: 'давальний (D)', A: 'знахідний (A)', L: 'місцевий (L)', I: 'орудний (I)' };
 function endOptions(g, anim) {
   if (g === 'm' && anim) return [['chlap', 'на приголосний (chlap)'], ['hrdina', 'на -a (hrdina)']];
-  if (g === 'm') return [['dub', 'на твердий або нейтральний приголосний (dub)'], ['stroj', 'на м\'який приголосний: c, č, ď, ť, ň, ľ, j, š, ž (stroj)']];
+  if (g === 'm') return [['dub', 'на твердий або нейтральний приголосний (dub)'], ['stroj', 'на м\'який приголосний: c, č, dz, dž, ď, ť, ň, ľ, j, š, ž (stroj)']];
   if (g === 'f') return [['žena', 'на -a після твердого (žena)'], ['ulica', 'на -a після м\'якого: -ca, -ia, -ňa… (ulica)'], ['dlaň', 'на м\'який приголосний: -ň, -ľ, -c… (dlaň)'], ['kosť', 'на -sť (kosť)']];
   return [['mesto', 'на -o (mesto)'], ['srdce', 'на -e (srdce)'], ['vysvedčenie', 'на -ie (vysvedčenie)'], ['dievča', 'на -a / -ä, малі істоти (dievča)']];
 }
@@ -1482,7 +1482,7 @@ RENDER.det = (it, root) => {
       steps.append(h('div', { class: 'col' }, h('label', { for: 'detans', class: 'small b muted' }, 'Тепер напиши форму слова'), inp, diaBar(inp)));
       setTimeout(() => inp.focus(), 30);
     } else {
-      steps.append(h('p', { class: 'muted' }, 'Додай закінчення до основи. Пам\'ятай про чергування (ô → o, випадне e/o) і перевір у словнику або в чаті.'));
+      steps.append(h('p', { class: 'muted' }, 'Додай закінчення до основи. Пам\'ятай про чергування (kôň → koňa, pes → psa) і перевір у словнику' + (aiOn() ? ' або спитай ШІ в «Шпаргалках».' : '.')));
       setFoot({ label: 'Готово', fn: next });
     }
   }
@@ -2495,7 +2495,7 @@ function aiTextTools(ta, ti) {
 }
 /** «Шпаргалки»: питання про граматику */
 function aiAskCard() {
-  const ta = h('textarea', { class: 'txt', rows: 2, maxlength: 600, style: 'min-height:0', placeholder: 'Наприклад: коли «v», а коли «vo»? Чому «v meste», але «v škole»?', 'aria-label': 'Питання про словацьку' });
+  const ta = h('textarea', { class: 'txt', rows: 2, maxlength: 600, style: 'min-height:0', placeholder: 'Наприклад: коли «v», а коли «vo»? Чому «v obchode», але «na trhu»?', 'aria-label': 'Питання про словацьку' });
   const out = h('div');
   const go = aiButton('Запитати · ШІ', async () => { const q = ta.value.trim(); if (q.length < 5) { toast('Напиши питання'); return; } const j = await aiCall('ask', { q }); out.replaceChildren(aiBox(h('div', { class: 'small', style: 'white-space:pre-wrap' }, rich(String(j.out || ''))))); }, 'btn small aib');
   return h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('span', { class: 'ico g', html: I.spark }), h('h3', null, 'Запитай ШІ про граматику')), ta, h('div', { class: 'row' }, go), out,
@@ -2876,7 +2876,7 @@ VIEWS.ai = main => {
       feat('check', 'g', 'Перевіряє твій варіант', 'Переклав речення інакше, ніж у ключі? **«Перевірити мій варіант · ШІ»** скаже, чи твій переклад теж правильний. Якщо так — його зараховано.', 'У завданнях на переклад речень'),
       feat('book', 'v', 'Перекладає нові слова', 'Натисни на незнайоме слово в реченні чи тексті. Якщо перекладу ще немає — **«Перекласти · ШІ»**. Переклад з\'явиться одразу й збережеться для всіх.', 'Будь-яке слово у вправах і текстах'),
       feat('pen', 'g', 'Допомагає з текстами', 'ШІ перевірить твій текст: виправить помилки й пояснить кожну. А якщо не знаєш, з чого почати, — **«Допоможи написати»** підкаже ідею та приклад.', '«Мої тексти» →', '#texts'),
-      feat('chat', 'v', 'Відповідає на питання', 'Коли «v», а коли «vo»? Чому «v meste», але «v škole»? Питай про граматику й слова — пояснить з прикладами.', 'У «Шпаргалках» або тут, нижче ↓')),
+      feat('chat', 'v', 'Відповідає на питання', 'Коли «v», а коли «vo»? Чому «v obchode», але «na trhu»? Питай про граматику й слова — пояснить з прикладами.', 'У «Шпаргалках» або тут, нижче ↓')),
     h('div', { class: 'card' }, h('h2', null, 'Чим він корисний'),
       h('ul', { class: 'aiplus' },
         plus('**Відповідь за кілька секунд** — коли завгодно, не треба чекати заняття.'),
