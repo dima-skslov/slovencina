@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.4.3 (29.11.2026)';
+const APP_VERSION = '4.4.4 (29.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -487,6 +487,7 @@ const navItems = () => NAV.filter(([r]) => (r !== 'add' || canEdit() || !CLOUD) 
 /** позначка біля пункту меню: число помилок, нові повідомлення (адміну), відповідь на твоє повідомлення, немає озвучки */
 function navMark(r) {
   if (r === 'mistakes' && mistakeCount()) return h('span', { class: 'badge' }, mistakeCount());
+  if (r === 'review') { let n = 0; try { n = RV_BLOCKS.filter(b => ['open', 'retry'].includes(rvInfo(b).status)).length; } catch (e) { } if (n) return h('span', { class: 'badge', title: 'Повторень чекають на тебе: ' + n }, n); }
   if (r === 'analytics' && CLOUD && isAdmin() && repNew()) return h('span', { class: 'badge', title: 'Нові повідомлення про проблеми' }, repNew());
   if (r === 'help' && repUnseen().length) return h('span', { class: 'ndot', title: 'Є відповідь на твоє повідомлення' });
   if (r === 'more' && ttsDot()) return h('span', { class: 'ndot', title: 'Немає словацької озвучки' });
