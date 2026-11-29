@@ -575,3 +575,8 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 .rvmini.open{background:var(--blue-l);color:var(--blue-t)}
 .rvtoday{border-color:var(--green-l)}
 .rvtoday .ico{flex:none}
+.antlink{min-height:0;padding:0;text-align:left;font-size:inherit;color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.antlink:hover{color:var(--green-t)}
+.antopic{border-top:1px solid var(--line);padding-top:10px}
+.anu{font-weight:700;color:var(--orange-t)}
+.anu.almost{color:#A07A00}
