@@ -519,3 +519,11 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 .fbact .aib[disabled]{opacity:.75}
 .fbact{gap:8px 10px}
 .fbact .replink{margin-left:4px;min-height:38px}
+
+/* журнал дій в «Аналітиці» */
+.anlog{display:flex;flex-direction:column;gap:2px;max-height:520px;overflow:auto;font-size:14px}
+.anlog-day{font-weight:900;font-size:13px;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.3px}
+.anlog-day:first-child{margin-top:0}
+.anlog-row{display:flex;gap:10px;padding:3px 0;border-bottom:1px solid var(--line)}
+.anlog-row.warn{color:var(--orange-t)}
+.anlog-t{flex:none;color:var(--muted);font-variant-numeric:tabular-nums;width:64px}

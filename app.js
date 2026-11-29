@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.3.3 (29.11.2026)';
+const APP_VERSION = '4.3.4 (29.11.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -2376,7 +2376,7 @@ function notifyCard() {
     denied ? h('div', { class: 'note small' }, 'Браузер заблокував сповіщення для цього сайту. Дозволь їх у налаштуваннях сайту (значок біля адреси → Сповіщення → Дозволити), потім натисни «Увімкнути тут».') : null,
     h('div', { class: 'col', style: 'gap:12px;opacity:' + (NT.on ? 1 : .55) },
       h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.dailyOn, v => { ntSet({ dailyOn: v }); render(); }, 'Щоденне нагадування о'), tIn),
-      h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Не прийде, якщо день на сьогодні вже пройдено.'),
+      h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Не прийде, якщо день на сьогодні вже пройдено. Якщо кілька днів не займаєшся — приходить рідше: через день, потім раз на тиждень.'),
       onCourse() ? h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.cls > 0, v => { ntSet({ cls: v ? 60 : 0 }); render(); }, 'Про заняття за'), cSel) : null,
       onCourse() ? h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Враховує перенесення й скасування.') : null),
     chk(!NT.on, v => { ntSet({ on: !v }, true); render(); toast(v ? 'Усі сповіщення вимкнено' : 'Сповіщення знову увімкнено'); }, 'Вимкнути всі сповіщення'),
@@ -2401,10 +2401,10 @@ async function aiCall(kind, body, again) {
   let tok; try { tok = await window.Cloud.idToken(!!again); } catch (e) { if (!again) return aiCall(kind, body, true); throw Object.assign(new Error(AI_ERR.auth), { code: 'auth' }); }
   let j;
   try { const r = await fetch(AI.url.replace(/\/$/, '') + '/ai', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ kind }, body)) }); j = await r.json(); }
-  catch (e) { track('ai', { k: kind, ok: 0, e: 'net' }); throw Object.assign(new Error(AI_ERR.net), { code: 'net' }); }
+  catch (e) { track('ai', { k: kind, ok: 0, er: 'net' }); throw Object.assign(new Error(AI_ERR.net), { code: 'net' }); }
   if (j && j.used != null) AI.used = j.used;
   if (j && j.error === 'auth' && !again) return aiCall(kind, body, true);
-  if (!j || !j.ok) { const code = (j && j.error) || 'model'; track('ai', { k: kind, ok: 0, e: code }); throw Object.assign(new Error(AI_ERR[code] || AI_ERR.model), { code, detail: j && j.detail }); }
+  if (!j || !j.ok) { const code = (j && j.error) || 'model'; track('ai', { k: kind, ok: 0, er: code }); throw Object.assign(new Error(AI_ERR[code] || AI_ERR.model), { code, detail: j && j.detail }); }
   track('ai', { k: kind, ok: 1, i: (j.usage || {}).in || 0, o: (j.usage || {}).out || 0, ms: Date.now() - t0, pv: j.provider });
   return j;
 }
@@ -3077,6 +3077,7 @@ function helpSections() {
       ['ul', '«Ще» → **«Сповіщення»** → «Увімкнути». Це треба зробити **на кожному пристрої окремо** й дозволити сповіщення, коли браузер спитає.', '**Щоденне нагадування** приходить о вибраній годині. Якщо сесію на сьогодні вже пройдено — не приходить.', course ? '**Про заняття** — за вибрану кількість хвилин до початку. Перенесення враховуються.' : null, '**«Тест»** — пробне сповіщення протягом хвилини-двох.', '«Вимкнути всі сповіщення» — тимчасово вимикає все, налаштування зберігаються.'],
       ['note', '**Немає вібрації на Android?** Налаштування телефону → Застосунки → Chrome (або встановлений застосунок «slovenčina») → Сповіщення → канал цього сайту → увімкни вібрацію. Android ігнорує вібрацію, яку просить сайт, — вона налаштовується лише там.'],
       'Якщо браузер **заблокував** сповіщення: натисни значок замка біля адреси сайту → Сповіщення → Дозволити.',
+      'Після 2 днів без занять щоденне нагадування стає м\'якшим і приходить через день, а після тижня — раз на тиждень (до двох місяців), щоб не набридати.',
       'Якщо нагадування не приходять: зроби «Тест»; перевір, чи телефон не в режимі економії заряду для Chrome.',
       '**iPhone і iPad:** сповіщення працюють лише в застосунку з Початкового екрана (iOS 16.4+) — див. розділ «iPhone, iPad і Mac». Вібрацію там налаштовує сама система: Параметри → Сповіщення → Slovenčina.'] },
     { id: 'install', t: 'Встановити як застосунок', b: [
@@ -3158,6 +3159,31 @@ const AN_EV = { tap: 'Переклад слова по дотику', myc: '«+ 
 const anDayL = ds => { const dt = new Date(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)); return UA_DAYS[dt.getDay()] + ' ' + dt.getDate() + '.' + ds.slice(5, 7); };
 const AN_TYPES = { choice: 'Вибір варіанта', input: 'Вписати слово', build: 'Скласти речення', tr: 'Переклад', dict: 'Диктант', match: 'Пари слів', det: 'Визначник', speak: 'Прочитай уголос', flash: 'Картки', learn: 'Нові слова', read: 'Питання до тексту' };
 const anType = y => AN_TYPES[y] || y || '—';
+/** «Журнал дій» однієї людини: подія → зрозумілий рядок (null — не показуємо) */
+function anLogLine(x) {
+  const AI_K = { explain: 'пояснення помилки', judge: 'перевірка «мій варіант»', gloss: 'переклад слова', 'text-check': 'перевірка тексту', 'text-help': 'допомога з текстом', ask: 'питання', ping: 'перевірка зв\'язку', 'lesson-check': 'перевірка уроків' };
+  switch (x.e) {
+    case 'open': return 'Відкрив платформу' + (x.plat ? ' · ' + x.plat + (x.br ? ', ' + x.br : '') + (x.pwa ? ', як застосунок' : '') : '') + (x.v ? ' · версія ' + x.v : '');
+    case 'view': return 'Сторінка «' + anRoute(x.r) + '»';
+    case 'onb': return 'Знайомство: ' + ({ start: 'почав', done: 'пройшов до кінця', skip: 'пропустив на кроці ' + (x.s || '?'), focus: 'обрав урок ' + (x.n || '?'), notif: x.ok ? 'увімкнув сповіщення' : 'сповіщення не ввімкнулись', ai: 'переглянув крок про ШІ', install: x.ok ? 'встановив застосунок' : 'відмовився від встановлення', installed: 'застосунок встановлено', again: 'відкрив ще раз' }[x.a] || x.a || '?');
+    case 'ss': return (x.re ? 'Продовжив' : 'Почав') + ' сесію «' + (x.ti || anKind(x.k)) + '»' + (x.n ? ', завдань: ' + x.n : '');
+    case 'se': return 'Завершив сесію: правильно ' + (x.ok || 0) + ', помилок ' + (x.bad || 0) + (x.s ? ', ' + Math.round(x.s / 60) + ' хв' : '');
+    case 'sx': return 'Вийшов із сесії на завданні ' + (x.i || 0) + ' з ' + (x.n || '?');
+    case 'ans': { const t = anTask(x.k); return (x.st === 'ok' ? '✓' : x.st === 'almost' ? '≈' : '✗') + ' ' + String(t.txt || '').slice(0, 60) + (x.st !== 'ok' && x.u ? ' → «' + x.u + '»' : ''); }
+    case 'ai': return 'ШІ: ' + (AI_K[x.k] || x.k || '?') + (x.ok ? '' : ' — помилка ' + (x.er || '?'));
+    case 'tap': return 'Переклад слова «' + (x.w || '') + '»';
+    case 'myc': return 'Додав слово в картки';
+    case 'rep': return 'Повідомив про проблему';
+    case 'err': return '⚠ Помилка програми: ' + (x.m || '') + (x.s ? ' (' + x.s + ')' : '');
+    case 'signfail': return '⚠ Не вдалося увійти' + (x.c ? ': ' + x.c : '');
+    case 'upd': return x.a === 'done' ? 'Оновився до версії ' + (x.to || '?') : x.a === 'apply' ? 'Натиснув «Оновити»' : null;
+    case 'tts': return 'Словацька озвучка: ' + (x.ok ? 'є' + (x.vn ? ' (' + x.vn + ')' : '') : 'немає на пристрої');
+    case 'phr': return 'Тренажер фраз: ' + (x.n || 0) + ' завдань';
+    case 'cheat': return 'Відкрив шпаргалку'; case 'hint': return 'Відкрив підказку';
+    case 'vis': return x.s === 'hidden' ? 'Згорнув / перейшов на іншу вкладку' : 'Повернувся на вкладку';
+    default: return null;
+  }
+}
 const anRoute = r => AN_ROUTES[String(r || '').split('-')[0]] || r || '—';
 function anKind(k) {
   if (!k) return '—'; if (k === 'today') return 'Сесія на сьогодні';
@@ -3199,11 +3225,15 @@ function anLoad(days, force) {
   return window.Cloud.loadEvents(from).then(docs => { docs = anClean(docs); AN.cache = { from, at: Date.now(), docs }; return docs; });
 }
 /** події пише кожен учасник сам — зіпсований документ не має ламати аналітику для всіх */
+const AI_ERR_CODES = ['net', 'model', 'rate', 'limit', 'off', 'auth', 'access', 'parse', 'no-provider', 'too-many', 'body', 'kind', 'admin', 'config'];
 function anClean(docs) {
   const okv = v => (typeof v === 'string' && v.length <= 4000) || (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean';
   return (Array.isArray(docs) ? docs : []).filter(d => d && typeof d === 'object' && typeof d.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.day)).map(d => ({
     uid: String(d.uid || ''), email: typeof d.email === 'string' ? d.email : '', name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', day: d.day, v: typeof d.v === 'string' ? d.v.slice(0, 40) : '',
-    ev: (Array.isArray(d.ev) ? d.ev : []).filter(x => x && typeof x === 'object' && typeof x.e === 'string' && Number.isFinite(x.t)).map(x => { const o = {}; Object.keys(x).forEach(k => { if (okv(x[k])) o[k] = x[k]; }); return o; })
+    ev: (Array.isArray(d.ev) ? d.ev : []).filter(x => x && typeof x === 'object' && typeof x.e === 'string' && Number.isFinite(x.t)).map(x => { const o = {}; Object.keys(x).forEach(k => { if (okv(x[k])) o[k] = x[k]; });
+      /* до 4.3.4 помилки ШІ записувались із кодом замість типу події — відновлюємо */
+      if (o.ok === 0 && o.k && AI_ERR_CODES.includes(o.e)) { o.er = o.e; o.e = 'ai'; }
+      return o; })
   }));
 }
 function anAgg(docs, days, who) {
@@ -3326,9 +3356,19 @@ VIEWS.analytics = main => {
       sec(dayList.length > 60 ? 'Хвилини навчання по тижнях' : 'Хвилини навчання по днях', 'Лише час за завданнями: поки відкрита сесія, картки чи тренажер. Паузи понад 5 хвилин і інші сторінки не рахуються. Наведи на стовпчик, щоб побачити, хто скільки.', anBars(dayList, U)),
       sec('Люди', 'Вогник і «сесія на сьогодні» — з прогресу; решта — за обраний період.', anTable(['Хто', 'Роль', 'Остання дія', 'Днів', 'Хв', 'Сесій', 'Кинуто', 'Відповідей', 'Точність', 'Вогник', 'Сьогодні', 'Пристрій', 'Версія'],
         users.map(u => { const st = stateOf(u.key); const o = u.open || {}; return [h('b', null, u.name), ROLE_UA[roleOf(u.key)] || '—', anWhen(u.last), u.days, u.mins, u.se + ' / ' + u.ss, u.sx || '·', u.ans, pct(u.ok, u.ans), st ? streakOf(st) : '—', st && st.daily && st.daily[today()] ? '✓ пройдена' : '—', o.plat ? o.plat + (o.pwa ? ', застосунок' : ', ' + o.br) : '—', u.v || '—']; }))),
+      ui.who !== 'all' ? (() => {
+        const lines = all.filter(x => x.who === ui.who).sort((a, b) => b.t - a.t).map(x => [x, anLogLine(x)]).filter(([, l]) => l);
+        const shown = lines.slice(0, ui.moreLog ? 400 : 80);
+        if (!lines.length) return sec('Журнал дій: ' + (NAMES[ui.who] || ui.who), null, h('p', { class: 'small muted', style: 'margin:0' }, 'За цей період дій немає. Якщо людина казала, що заходила, — значить, вона не пройшла вхід: перевір, чи її пошта є в «Учасниках» і чи була ввімкнена реєстрація («Enable create») у Firebase, коли вона входила вперше.'));
+        let lastDay = '';
+        return sec('Журнал дій: ' + (NAMES[ui.who] || ui.who), 'Що людина робила, від найновішого. Час — твій місцевий.',
+          h('div', { class: 'anlog' }, shown.map(([x, l]) => { const d = dstr(new Date(x.t)), head = d !== lastDay ? h('div', { class: 'anlog-day' }, fmtDate(d)) : null; lastDay = d;
+            return [head, h('div', { class: 'anlog-row' + (/^⚠/.test(l) ? ' warn' : '') }, h('span', { class: 'anlog-t' }, new Date(x.t).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })), h('span', null, l))]; })),
+          lines.length > shown.length ? h('button', { class: 'link small', onclick: () => { ui.moreLog = true; render(); } }, 'Показати ще ' + (lines.length - shown.length)) : null);
+      })() : null,
       (() => { const ai = all.filter(x => x.e === 'ai' && x.k !== 'lesson-run'); if (!ai.length) return null;
         const K = { explain: 'пояснення', judge: 'мій варіант', gloss: 'переклад слів', 'text-check': 'перевірка тексту', 'text-help': 'допомога з текстом', ask: 'питання', 'lesson-check': 'перевірка уроків', ping: 'перевірка зв\'язку' };
-        const per = users.map(u => { const a = ai.filter(x => x.who === u.key); const by = {}; a.filter(x => x.ok).forEach(x => { by[x.k] = (by[x.k] || 0) + 1; }); const ec = {}; a.filter(x => !x.ok).forEach(x => { ec[x.e || '?'] = (ec[x.e || '?'] || 0) + 1; }); return [u, a.filter(x => x.ok).length, Object.entries(ec).map(([k, n]) => n + (k !== '?' ? ' (' + k + ')' : '')).join(', '), by, a.reduce((n, x) => n + (x.i || 0), 0), a.reduce((n, x) => n + (x.o || 0), 0)]; }).filter(r => r[1] || r[2]);
+        const per = users.map(u => { const a = ai.filter(x => x.who === u.key); const by = {}; a.filter(x => x.ok).forEach(x => { by[x.k] = (by[x.k] || 0) + 1; }); const ec = {}; a.filter(x => !x.ok).forEach(x => { ec[x.er || '?'] = (ec[x.er || '?'] || 0) + 1; }); return [u, a.filter(x => x.ok).length, Object.entries(ec).map(([k, n]) => n + (k !== '?' ? ' (' + k + ')' : '')).join(', '), by, a.reduce((n, x) => n + (x.i || 0), 0), a.reduce((n, x) => n + (x.o || 0), 0)]; }).filter(r => r[1] || r[2]);
         const ti = per.reduce((n, r) => n + r[4], 0), to = per.reduce((n, r) => n + r[5], 0), cost = ti * 0.10 / 1e6 + to * 0.50 / 1e6;
         return sec('ШІ-помічник', 'Запитів: ' + ai.filter(x => x.ok).length + ' · токенів: ' + ti.toLocaleString('uk-UA') + ' вхідних, ' + to.toLocaleString('uk-UA') + ' вихідних · якщо це Claude Haiku 5.5 — приблизно $' + cost.toFixed(cost < 0.1 ? 3 : 2) + ' за період.',
           anTable(['Хто', 'Запитів', 'Помилок', 'На що'], per.map(r => [h('b', null, r[0].name), r[1], r[2] || '·', Object.entries(r[3]).sort((a, b) => b[1] - a[1]).map(([k, n]) => (K[k] || k) + ' ' + n).join(', ') || '·']))); })(),
