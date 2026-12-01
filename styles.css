@@ -580,3 +580,55 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 .antopic{border-top:1px solid var(--line);padding-top:10px}
 .anu{font-weight:700;color:var(--orange-t)}
 .anu.almost{color:#A07A00}
+
+/* ---------- 4.5: помилки з розділами, діакритика, картки ---------- */
+.msec{border:2px solid var(--line);border-radius:18px;background:var(--card);display:flex;flex-direction:column;gap:8px;padding:0}
+.msec.open{padding-bottom:14px}
+.msec.empty{opacity:.6}
+.msec.mdia.open{border-color:var(--orange-b);background:var(--orange-l)}
+.msec-h{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;border-radius:16px;text-align:left;min-height:64px}
+.msec-h:disabled{cursor:default}
+.msec-ic{width:40px;height:40px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px}
+.msec-ic.o{background:var(--badge-bg);color:var(--orange-ink);font-size:20px}
+.msec-ic.b{background:var(--blue-l);color:var(--blue-ink)}
+.msec-ic.g{background:var(--green-l);color:var(--green-ink)}
+.msec-ic.n{background:var(--surface);color:var(--ink)}
+.msec-n{font-weight:900;font-size:18px;margin-left:auto}
+.msec.mdia .msec-n{color:var(--orange-t)}
+.msec .chev{color:var(--muted);font-weight:900;font-size:20px;transition:transform .15s;display:inline-block}
+.msec .chev.up{transform:rotate(90deg)}
+.msec .mlist,.msec>.btn,.msec>.link{margin:0 14px}
+.mi{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.msec.mdia .mi{border-top-color:var(--orange-b)}
+.mi .b{overflow-wrap:anywhere}
+.dmark u{text-decoration:none;background:var(--miss);border-radius:4px;padding:0 1px;font-weight:900}
+.drow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dtiles{display:flex;flex-wrap:wrap;gap:5px}
+.dtile{min-width:34px;height:48px;padding:0 6px;border-radius:12px;border:2px solid transparent;background:var(--surface);font-size:24px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.dtile.v{background:var(--card);border:2px dashed var(--line2)}
+.dtile.on{border:2px solid var(--blue);background:var(--blue-l);color:var(--blue-ink)}
+.dtile:disabled{cursor:default;opacity:1;color:var(--ink)}
+.dtile.ok{border:2px solid var(--green);background:var(--green-l);color:var(--green-ink)}
+.dtile.bad{border:2px solid var(--orange);background:var(--orange-l);color:var(--orange-ink)}
+.dtile.k{border-style:solid;border-color:var(--line)}
+.flback{justify-content:center;gap:8px;flex-wrap:wrap}
+.flres{font-size:16px}
+.flres .okc{color:var(--green-t)} .flres .alc{color:var(--orange-t)} .flres .badc{color:var(--orange-t)}
+.flash .answer{max-width:340px;text-align:center}
+.flgrade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.flgrade.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.flgrade.one{grid-template-columns:1fr}
+.flgrade .btn{padding:0 8px;font-size:15px;text-transform:none;min-height:50px}
+.mnemo{border-top:2px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px;align-items:center;max-width:440px}
+.mnemo p{margin:0;font-style:normal}
+.seg{display:flex;background:var(--surface);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;padding:9px 4px;border-radius:10px;font-weight:800;font-size:14px;color:var(--muted);min-height:40px}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px var(--sheet-shadow)}
+.lbl{font-size:12px;font-weight:900;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+.tline{display:flex;justify-content:space-between;gap:4px;font-size:12px;color:var(--muted);font-weight:800;text-align:center}
+.tline i{display:block;width:10px;height:10px;border-radius:50%;background:var(--green);margin:0 auto 4px}
+.hardw{border-color:var(--orange-b)}
+.switch{width:48px;height:28px;flex:none;border-radius:14px;border:0;background:var(--line2);position:relative;padding:0}
+.switch:after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.switch.on{background:var(--green)}
+.switch.on:after{left:23px}

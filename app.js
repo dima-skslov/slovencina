@@ -33,9 +33,9 @@ const G_TOPICS = { 1: 'Вступний курс', 2: 'Вступний курс
 const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
-const SRS_IV = [0, 1, 2, 4, 8, 16, 32];
+const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.4.9 (30.11.2026)';
+const APP_VERSION = '4.5.0 (01.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -108,7 +108,7 @@ function rich(text) {
   const f = document.createDocumentFragment();
   String(text || '').split(/(\*\*[^*]+\*\*)/).forEach(part => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) f.append(h('b', null, part.slice(2, -2)));
-    else if (part) f.append(document.createTextNode(part));
+    else if (part) part.split(/(\*[^*\s][^*]*?\*)/).forEach(q => { if (/^\*[^*\s][^*]*\*$/.test(q) && q.length > 2) f.append(h('i', null, q.slice(1, -1))); else if (q) f.append(document.createTextNode(q)); });
   });
   return f;
 }
@@ -205,7 +205,7 @@ function mergeState(a, b) {
   out.daily = Object.assign({}, older.daily || {}, newer.daily || {});
   out.sent = Object.assign({}, older.sent || {}); Object.entries(newer.sent || {}).forEach(([k, v]) => { if (!out.sent[k] || v > out.sent[k]) out.sent[k] = v; });
   out.cards = Object.assign({}, older.cards || {});
-  Object.entries(newer.cards || {}).forEach(([k, c]) => { const o = out.cards[k]; if (!o || String(c.due || '') >= String(o.due || '')) out.cards[k] = c; });
+  Object.entries(newer.cards || {}).forEach(([k, c]) => { const o = out.cards[k]; if (!o || ((c.r || o.r) ? (c.r || 0) >= (o.r || 0) : String(c.due || '') >= String(o.due || ''))) out.cards[k] = c; });
   /* прибрані картки: окремі (cgone) і всі слова перезапущеного уроку (rcards). Повертається лише те, що вивчили ПІСЛЯ прибирання */
   out.cgone = {}; [older, newer].forEach(st => Object.entries(st.cgone || {}).forEach(([k, v]) => { if (!out.cgone[k] || v > out.cgone[k]) out.cgone[k] = v; }));
   out.rcards = {}; [older, newer].forEach(st => Object.entries(st.rcards || {}).forEach(([k, v]) => { if (!out.rcards[k] || v > out.rcards[k]) out.rcards[k] = v; }));
@@ -366,7 +366,20 @@ function lessonProgress(L) { return L.days.filter(d => isDone(L, d)).length; }
 
 /* ---------- інтервальне повторення ---------- */
 /** перше знайомство зі словом. Повертає 'new', якщо картку щойно створено (t — коли: потрібне, щоб скидання не поверталося з інших пристроїв) */
-function srsLearn(L, c, knew) { const k = L.id + ':' + c.id; if (S.cards[k] && !knew) { S.cards[k].b = 1; S.cards[k].due = addDays(today(), 1); return; } if (S.cards[k] && (S.cards[k].b || 1) >= 2) return; /* «вже знаю» не знижує вищий рівень */ const fresh = !S.cards[k]; S.cards[k] = Object.assign({ b: knew ? 2 : 1, due: addDays(today(), knew ? 2 : 1) }, { t: (S.cards[k] && S.cards[k].t) || Date.now() }); return fresh ? 'new' : ''; }
+function srsLearn(L, c, knew) {
+  const k = L.id + ':' + c.id, o = S.cards[k];
+  if (o && !knew) { o.b = 0; o.due = today(); o.lt = Date.now(); return; }
+  if (o && cardLvl(o) >= 2) return; /* «вже знаю» не знижує вищий рівень */
+  S.cards[k] = Object.assign({ b: knew ? 2 : 0, due: knew ? addDays(today(), SRS_IV[2]) : today() }, knew ? {} : { lt: Date.now() }, { t: (o && o.t) || Date.now() });
+  return o ? '' : 'new';
+}
+const cardLvl = c => (c && c.b != null ? c.b : 1);
+/** нове слово (рівень 0) з'являється на повтор щонайменше через 2 години після вивчення — увечері того ж дня */
+const cardIsDue = (c, t) => !!c && (c.due || '') <= (t || today()) && !(c.b === 0 && c.lt && Date.now() - c.lt < 2 * 3600e3);
+/** важке слово: забував 3+ рази і ще не дійшло до двотижневого інтервалу */
+const hardCard = c => !!c && (c.l || 0) >= 3 && cardLvl(c) < 4;
+const lvlLabel = c => cardLvl(c) === 0 ? 'вчиш' : 'рівень ' + cardLvl(c) + (hardCard(c) ? ' · важке' : '');
+const cardMode = () => (S.settings && S.settings.cmode) || 'mix';
 /** прибрати картки (з позначкою часу, щоб злиття з іншим пристроєм їх не повернуло) */
 function forgetCards(keys) { const now = Date.now(); S.cgone = S.cgone || {}; let n = 0; keys.forEach(k => { if (S.cards[k]) { delete S.cards[k]; n++; } S.cgone[k] = now; }); return n; }
 /** скинута незавершена сесія: слова, вперше вивчені в ній у днях, які так і не завершено, — геть з карток */
@@ -377,11 +390,19 @@ function forgetSessionCards(key) {
 }
 /** скидання незавершеної сесії користувачем (не автоматичне завершення) */
 function resetSession(key) { const n = forgetSessionCards(key); dropSession(key); save(); return n; }
-function srsReview(key, ok) { const c = S.cards[key] || { b: 1 }; c.b = ok ? Math.min(c.b + 1, 6) : 1; c.due = addDays(today(), ok ? SRS_IV[c.b] : 1); S.cards[key] = c; }
+/** оцінка картки: 0 — забув (назад на 2 рівні, завтра), 1 — важко (рівень не росте, короткий інтервал), 2 — легко (наступний інтервал) */
+function srsReview(key, g) {
+  if (g === true) g = 2; else if (g === false) g = 0;
+  const c = S.cards[key] || { b: 0, t: Date.now() }, b = cardLvl(c);
+  if (g === 0) { c.b = Math.max(0, b - 2); c.l = (c.l || 0) + 1; c.due = addDays(today(), 1); }
+  else if (g === 1) { c.b = Math.max(1, b); c.due = addDays(today(), Math.max(1, SRS_IV[c.b - 1])); }
+  else { c.b = Math.min(b + 1, 6); c.due = addDays(today(), SRS_IV[c.b]); }
+  delete c.lt; c.r = Date.now(); S.cards[key] = c;
+}
 /** мої слова: віртуальний «урок» з картками, які додав сам (S.mycards) */
 function myLesson() { return { id: 'my', track: 'm', num: 0, title: 'Мої слова', cheats: [], days: [], cards: Object.entries(S.mycards || {}).filter(([, c]) => !c.gone).map(([id, c]) => ({ id, sk: c.sk, uk: c.uk, ex: c.ex || '' })) }; }
 function cardFromKey(key) { const [l, id] = key.split(':'); const L = l === 'my' ? myLesson() : C.lessons[l]; const c = L && cardById(L, id); return c ? { L, c, key } : null; }
-function dueCards() { const t = today(); return Object.keys(S.cards).filter(k => S.cards[k].due <= t).map(cardFromKey).filter(Boolean); }
+function dueCards() { const t = today(); return Object.keys(S.cards).filter(k => cardIsDue(S.cards[k], t)).map(cardFromKey).filter(Boolean); }
 /** 65% картки поточних уроків, 35% старі (40% при 10+ старих помилках) */
 function pickCards(list, n) {
   const cur = new Set([lid('g', courseNum()), (nextDay('g') || {}).L && nextDay('g').L.id, (nextDay('v') || {}).L && nextDay('v').L.id]);
@@ -395,16 +416,41 @@ function pickCards(list, n) {
 /** частка минулих уроків у повторенні: 35%, а при 10+ помилках з минулих уроків — 40% */
 function oldShare() { const cur = new Set([(nextDay('g') || {}).L, (nextDay('v') || {}).L].filter(Boolean).map(L => L.id)); return Object.values(S.mistakes).filter(m => m.lid && !cur.has(m.lid)).length >= 10 ? 0.4 : 0.35; }
 /* ---------- помилки ---------- */
-function addMistake(item) {
+function addMistake(item, st, ua, exp) {
   if (!item.mkey) return;
   const m = S.mistakes[item.mkey] || { lid: item.L ? item.L.id : '', task: item.task, n: 0, ok: 0 };
-  m.n++; m.ok = 0; m.last = today(); S.mistakes[item.mkey] = m; save();
+  m.n++; m.ok = 0; m.last = today(); delete m.fx;
+  if (item.type === 'dia') { S.mistakes[item.mkey] = m; save(); return; } /* у тренуванні діакритики лишаємо початкове речення й відповідь */
+  if (exp) m.e = String(exp).slice(0, 300);
+  /* для розділів «Помилок»: остання оцінка (almost = лише діакритика), скільки разів «майже», остання відповідь */
+  m.st = st === 'almost' ? 'almost' : 'bad'; if (st === 'almost') m.al = (m.al || 0) + 1;
+  if (ua) m.u = String(ua).slice(0, 200);
+  S.mistakes[item.mkey] = m; save();
 }
+/** правильна відповідь: перша — помилка ховається («ще перевірю»), друга в інший день — зникає зовсім */
 function fixMistake(item) {
   const m = S.mistakes[item.mkey]; if (!m) return;
-  delete S.mistakes[item.mkey]; save();
+  const t = today();
+  if (!m.fx) { m.fx = t; m.ok = 1; save(); }
+  else if (m.fx < t) { delete S.mistakes[item.mkey]; save(); }
 }
-const mistakeCount = () => Object.keys(S.mistakes).length;
+const mOpen = m => m && !m.fx;
+/** «ще перевірю» повертається в розминки й дні повторення через 2 дні після першої правильної відповіді */
+const mRecheck = m => m && m.fx && m.fx <= addDays(today(), -2);
+const mistakeCount = () => Object.values(S.mistakes).filter(mOpen).length;
+/** розділ помилки: лише діакритика, форми слів, вибір і пари, речення */
+function mCat(m) {
+  if (m.st === 'almost') return 'dia';
+  const t = (m.task && m.task.t) || '';
+  if (t === 'choice' || t === 'match') return 'pick';
+  if (t === 'tr' || t === 'build') return 'sent';
+  return 'form';
+}
+const M_CATS = [
+  { k: 'dia', t: 'Лише діакритика', d: 'Слово правильне, бракує риски чи гачека', ic: 'á', cls: 'o' },
+  { k: 'form', t: 'Форми слів', d: 'Відмінки, закінчення, дієслова', ic: '-ou', cls: 'b' },
+  { k: 'pick', t: 'Вибір і пари', d: 'Тести, «з\'єднай пари»', ic: '✓', cls: 'g' },
+  { k: 'sent', t: 'Речення', d: 'Переклад, «збери речення»', ic: 'Aa', cls: 'n' }];
 
 /* ---------- побудова завдань ---------- */
 function expandTask(L, t, base) {
@@ -422,8 +468,8 @@ function lessonPool(L) {
   L.days.forEach(d => { if (d.kind === 'new') d.tasks.forEach((t, i) => { if (GRADED.includes(t.t)) pool.push({ type: t.t, L, task: t, mkey: L.id + ':' + d.n + ':' + i }); }); });
   return pool;
 }
-function mistakeItems(filter) {
-  return Object.entries(S.mistakes).filter(([k, m]) => !filter || filter(m)).map(([k, m]) => ({ type: m.task.t, L: C.lessons[m.lid] || null, task: m.task, mkey: k, fromMistakes: true, phr: /^phr:/.test(k) ? k.split(':').slice(1, 3).join(':') : undefined }));
+function mistakeItems(filter, all) {
+  return Object.entries(S.mistakes).filter(([k, m]) => m && m.task && (all || mOpen(m) || mRecheck(m)) && (!filter || filter(m))).map(([k, m]) => ({ type: m.task.t, L: C.lessons[m.lid] || null, task: m.task, mkey: k, fromMistakes: true, phr: /^phr:/.test(k) ? k.split(':').slice(1, 3).join(':') : undefined }));
 }
 function reviewItems(L, count) {
   const nCur = Math.round(count * (1 - oldShare()));
@@ -461,7 +507,16 @@ function dayItems(L, d) {
   else out = miniReview(L, d).concat(out);
   return out;
 }
-function flashItems(list) { return list.map(x => ({ type: 'flash', L: x.L, card: x.c, key: x.key, dir: Math.random() < 0.6 ? 'sk' : 'uk' })); }
+/** напрям картки: sk — впізнати, uk — згадати словацьке, w — написати словацьке. «Змішано»: нові — впізнати, знайомі (від 3 днів) — навпіл писати */
+function flashDir(key, mode) {
+  const b = cardLvl(S.cards[key]);
+  if (mode === 'w') return 'w';
+  if (mode === 'rec') return Math.random() < 0.6 ? 'sk' : 'uk';
+  if (b === 0) return 'sk';
+  if (b >= 2 && Math.random() < 0.5) return 'w';
+  return Math.random() < 0.6 ? 'sk' : 'uk';
+}
+function flashItems(list, mode) { return list.map(x => ({ type: 'flash', L: x.L, card: x.c, key: x.key, dir: flashDir(x.key, mode || cardMode()) })); }
 
 /* ---------- маршрутизація ---------- */
 const VIEWS = {};
@@ -608,7 +663,7 @@ function startSession(opts) {
   PL.items = []; PL.parts = parts;
   parts.forEach((p, pi) => { p.left = p.items.length; p.items.forEach(it => { it.part = pi; PL.items.push(it); }); });
   if (!PL.items.length) { toast('Тут поки немає завдань'); return; }
-  Object.assign(PL, { i: 0, total: PL.items.length, done: 0, stats: { ok: 0, bad: 0, almost: 0 }, onEnd: opts.onEnd || null, title: opts.title || '', started: Date.now(), retried: new Set(), exam: !!opts.exam, rvn: opts.rvn || 0 });
+  Object.assign(PL, { i: 0, total: PL.items.length, done: 0, stats: { ok: 0, bad: 0, almost: 0 }, onEnd: opts.onEnd || null, title: opts.title || '', started: Date.now(), retried: new Set(), exam: !!opts.exam, rvn: opts.rvn || 0, more: opts.more || null });
   PL.label = opts.label || opts.title || ''; PL.resumeKey = opts.resumeKey || 'misc:' + (opts.label || opts.title || 'сесія');
   track('ss', { k: PL.resumeKey, n: PL.total, ti: PL.title });
   openPlayer();
@@ -774,8 +829,8 @@ function feedback(it, res) {
   sfx(res.status);
   if (it.task && it.task.sid && res.status !== 'bad') { S.sent = S.sent || {}; S.sent[it.task.sid] = today(); }
   if (res.status === 'ok') { PL.stats.ok++; fixMistake(it); }
-  else if (res.status === 'almost') { PL.stats.almost++; addMistake(it); }
-  else { PL.stats.bad++; addMistake(it); if (retryOn() && !PL.retried.has(PL.i) && !it.retry) { PL.retried.add(PL.i); PL.items.push(Object.assign({}, it, { retry: true, answered: false, part: -1 })); PL.total++; } }
+  else if (res.status === 'almost') { PL.stats.almost++; addMistake(it, 'almost', it._user, it._exp); }
+  else { PL.stats.bad++; addMistake(it, 'bad', it._user, it._exp); if (retryOn() && !PL.retried.has(PL.i) && !it.retry) { PL.retried.add(PL.i); PL.items.push(Object.assign({}, it, { retry: true, answered: false, part: -1 })); PL.total++; } }
   const titles = { ok: ['Правильно!', 'Так!', 'Чудово!', 'Точно!'], almost: ['Майже!'], bad: ['Не зовсім'] };
   const t = titles[res.status]; const title = t[Math.floor(Math.random() * t.length)];
   const foot = $('#pl-foot'); foot.hidden = false; foot.className = 'pl-foot ' + res.status;
@@ -834,7 +889,8 @@ function endSession() {
     h('h2', null, PL.title || 'Сесію завершено'),
     graded ? h('p', { class: 'b' }, 'Правильно ' + PL.stats.ok + ' з ' + graded + (PL.stats.almost ? ' · майже: ' + PL.stats.almost : '')) : null,
     h('p', { class: 'muted' }, 'Час: ~' + mins + ' хв'),
-    mistakeCount() ? h('p', { class: 'muted small' }, 'У «Помилках» зараз ' + mistakeCount() + '. Вони повернуться в днях повторення.') : null
+    mistakeCount() ? h('p', { class: 'muted small' }, 'У «Помилках» зараз ' + mistakeCount() + '. Вони повернуться в днях повторення.') : null,
+    (() => { const m = PL.more && PL.more(); return m ? h('button', { class: 'btn ghost wide', style: 'margin-top:8px', onclick: m.fn }, m.label) : null; })()
   ));
   setFoot({ label: 'На головну', fn: () => { closePlayer(() => go('today')); } });
 }
@@ -1028,7 +1084,7 @@ function wordPopFill(pop, word, g, ctx, onClose) {
       return;
     }
     const fx = S.fixgloss && S.fixgloss[key] && !S.fixgloss[key].gone, own = cardOwner(word, g);
-    const lvl = own && own.st ? 'рівень ' + own.st.b : 'ще не вивчене';
+    const lvl = own && own.st ? lvlLabel(own.st) : 'ще не вивчене';
     pop.replaceChildren(h('div', { class: 'col grow', style: 'gap:8px' },
       h('span', null, h('b', { lang: 'sk' }, word), ' — ', g, fx ? h('span', { class: 'tiny', style: 'opacity:.7' }, ' (твій переклад)') : null),
       h('div', { class: 'row wrap', style: 'gap:6px' }, speakBtn(word, true),
@@ -1121,21 +1177,196 @@ RENDER.learn = (it, root) => {
   return { keys: e => { if (e.key === 'Enter' || e.key === ' ') { if (!shown) show(); else done(true); return true; } if (shown && e.key === '1') { done(false); return true; } if (shown && e.key === '2') { done(true); return true; } }, focus: reveal };
 };
 
+const SK_STRIP = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
+const ansNorm = x => String(x || '').toLowerCase().normalize('NFC').replace(/[.!?…„“"«»]/g, '').replace(/\s+/g, ' ').trim();
+/** варіанти відповіді для картки: «stôl (m)» → stôl; «kamarát / kamarátka» → обидва; «rozprávať sa» приймає й без «sa» */
+function cardAnswers(sk) {
+  const out = new Set();
+  String(sk || '').replace(/\([^)]*\)/g, ' ').split(/[\/;,]/).map(ansNorm).filter(Boolean).forEach(a => { out.add(a); out.add(a.replace(/^(sa|si) | (sa|si)$/g, '').trim()); });
+  return [...out].filter(Boolean);
+}
+function cardCheck(sk, val) {
+  const v = ansNorm(val); if (!v) return 'bad';
+  const a = cardAnswers(sk);
+  if (a.includes(v)) return 'ok';
+  if (a.some(x => SK_STRIP(x) === SK_STRIP(v))) return 'almost';
+  return 'bad';
+}
+/** слово з підсвіченими літерами, де є риска чи гачек (або де відповідь відрізнялась) */
+function diaMark(word, user) {
+  const w = [...String(word || '')], u = [...String(user || '')], same = u.length === w.length;
+  return h('span', { lang: 'sk', class: 'dmark' }, w.map((ch, i) => (same ? u[i] !== ch : SK_STRIP(ch) !== ch) ? h('u', null, ch) : ch));
+}
+/** асоціація для важкого слова: від ШІ (зберігається в картці) або своя */
+function mnemoEl(it) {
+  const c = S.cards[it.key]; if (!c || !hardCard(c)) return null;
+  const box = h('div', { class: 'mnemo' });
+  async function ask(fresh, btn) {
+    btn.disabled = true; btn.textContent = 'Думаю…';
+    try {
+      const j = await aiCall('mnemo', { sk: (cardAnswers(it.card.sk)[0] || '').slice(0, 40), uk: String(it.card.uk || '').slice(0, 80), fresh: !!fresh });
+      const t = String(j.out || '').replace(/^["«]|["»]$/g, '').trim().slice(0, 240); if (!t) throw new Error(AI_ERR.model);
+      c.a = t; delete c.ao; save(); draw();
+    } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = fresh ? 'Інша' : 'Асоціація від ШІ'; }
+  }
+  function own() {
+    const ta = h('textarea', { class: 'txt', rows: 3, maxLength: 240, placeholder: 'Наприклад: dovolenka — «дозволено» не працювати' }, c.ao ? c.a : '');
+    dialog('Своя асоціація до «' + it.card.sk + '»', h('div', { class: 'col', style: 'gap:8px' }, h('p', { class: 'small muted' }, 'Співзвучне слово, образ чи смішна сценка — що завгодно, аби згадувалось.'), ta),
+      [['Скасувати', () => { }, 'ghost'], ['Зберегти', () => { const v = ta.value.trim(); if (v) { c.a = v.slice(0, 240); c.ao = 1; } else if (c.ao) { delete c.a; delete c.ao; } save(); draw(); }]]);
+  }
+  function draw() {
+    box.replaceChildren();
+    if (c.a) {
+      box.append(h('div', { class: 'tiny b muted' }, c.ao ? 'Твоя асоціація' : 'Асоціація від ШІ'), h('p', { class: 'small' }, rich(c.a)),
+        h('div', { class: 'row', style: 'gap:14px' }, !c.ao && aiOn() ? h('button', { class: 'link small b', onclick: e => ask(true, e.currentTarget) }, 'Інша') : null, h('button', { class: 'link small b', onclick: own }, c.ao ? 'Змінити свою' : 'Своя')));
+    } else {
+      box.append(h('div', { class: 'tiny muted' }, 'Це слово ти вже кілька разів забував(-ла). Зачіпка допоможе.'),
+        h('div', { class: 'row wrap', style: 'gap:8px' }, aiOn() ? h('button', { class: 'btn ghost small', onclick: e => ask(false, e.currentTarget) }, h('span', { class: 'row', style: 'gap:6px' }, icon('spark'), 'Асоціація від ШІ')) : null,
+          h('button', { class: 'btn ghost small', onclick: own }, 'Своя асоціація')));
+    }
+  }
+  draw(); return box;
+}
 RENDER.flash = (it, root) => {
-  const c = it.card; let shown = false;
-  const front = it.dir === 'uk' ? c.uk : c.sk, back = it.dir === 'uk' ? c.sk : c.uk;
-  const bk = h('div', { class: 'tr', hidden: true, lang: it.dir === 'uk' ? 'sk' : 'uk' }, back);
+  const c = it.card, write = it.dir === 'w', toSk = it.dir !== 'sk';
+  const front = toSk ? c.uk : c.sk, back = toSk ? c.sk : c.uk;
+  const st0 = S.cards[it.key], isNew = !it.again && cardLvl(st0) === 0 && !it.practice;
+  let shown = false, res = null, graded = false;
+  const bkText = h('div', { class: 'tr', lang: toSk ? 'sk' : 'uk' }, back);
+  const bk = h('div', { class: 'row flback', hidden: true }, bkText, toSk && canSay() ? speakBtn(c.sk) : null);
   const ex = c.ex ? h('div', { class: 'ex', lang: 'sk', hidden: true }, c.ex) : null;
-  const reveal = h('button', { class: 'btn ghost small', onclick: () => show() }, 'Показати');
-  const grade = h('div', { class: 'row', hidden: true, style: 'width:100%' },
-    h('button', { class: 'btn ghost grow', onclick: () => done(false) }, 'Не згадав(-ла)'),
-    h('button', { class: 'btn grow', onclick: () => done(true) }, 'Згадав(-ла)'));
-  function show() { shown = true; bk.hidden = false; if (ex) ex.hidden = false; reveal.hidden = true; grade.hidden = false; }
-  function done(ok) { srsReview(it.key, ok); save(); track('fl', { k: it.key, ok: ok ? 1 : 0, d: it.dir, ms: PL.shownAt ? Date.now() - PL.shownAt : 0 }); if (ok) PL.stats.ok++; else PL.stats.bad++; next(); }
-  put(root, h('h2', null, it.dir === 'uk' ? 'Як це словацькою?' : 'Що це означає?'), h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: it.dir === 'uk' ? 'uk' : 'sk' }, front), it.dir === 'sk' ? speakBtn(c.sk) : null), bk, ex, reveal), grade);
-  return { keys: e => { if (e.key === 'Enter' || e.key === ' ') { if (!shown) show(); else done(true); return true; } if (shown && e.key === '1') { done(false); return true; } if (shown && e.key === '2') { done(true); return true; } }, focus: reveal };
+  const verdict = h('div', { class: 'flres', hidden: true });
+  const mn = h('div', { hidden: true });
+  const inp = write ? h('input', { class: 'answer', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: 'sk', 'aria-label': 'Слово словацькою', placeholder: 'Напиши словацькою' }) : null;
+  const reveal = h('button', { class: 'btn ghost small', onclick: () => write ? check() : show() }, write ? 'Перевірити' : 'Показати');
+  const gb = (label, g, main) => h('button', { class: 'btn' + (main ? '' : ' ghost'), onclick: () => done(g) }, label);
+  const grade = h('div', { class: 'flgrade', hidden: true });
+  const note = h('p', { class: 'tiny muted', style: 'text-align:center;margin:0', hidden: true }, '«Забув» — картка повернеться через кілька інших, поки не згадаєш.');
+  function check() {
+    if (!inp.value.trim()) { inp.focus(); return; }
+    res = cardCheck(c.sk, inp.value); inp.disabled = true;
+    inp.classList.add(res === 'ok' ? 'ok' : 'bad');
+    verdict.replaceChildren(res === 'ok' ? h('b', { class: 'okc' }, 'Правильно!') : res === 'almost' ? h('span', null, h('b', { class: 'alc' }, 'Майже. '), 'Перевір риски й гачеки: ', diaMark(cardAnswers(c.sk).find(x => SK_STRIP(x) === SK_STRIP(ansNorm(inp.value))) || c.sk, ansNorm(inp.value))) : h('span', null, h('b', { class: 'badc' }, 'Не зовсім. '), 'Правильно так:'));
+    verdict.hidden = false; show();
+  }
+  function show() {
+    shown = true; bk.hidden = false; if (ex) ex.hidden = false; reveal.hidden = true;
+    const m = mnemoEl(it); if (m) { mn.replaceChildren(m); mn.hidden = false; }
+    if (write && res === 'bad') grade.replaceChildren(gb('Далі', 0, true));
+    else if (write) grade.replaceChildren(gb('Важко', 1), gb('Легко', 2, true));
+    else { grade.replaceChildren(gb('Забув(-ла)', 0), gb('Важко', 1), gb('Легко', 2, true)); note.hidden = !!(S.news && S.news.flnote >= 3); }
+    grade.classList.toggle('two', write && res !== 'bad'); grade.classList.toggle('one', write && res === 'bad');
+    grade.hidden = false;
+    if (toSk && S.settings && S.settings.tts !== false && canSay() && write) setTimeout(() => sayToggle(c.sk, 0.9), 150);
+  }
+  function requeue(patch) {
+    const pos = Math.min(PL.items.length, PL.i + 4);
+    PL.items.splice(pos, 0, Object.assign({}, it, { answered: false, part: -1, again: (it.again || 0) + 1, learn: false }, patch || {})); PL.total++;
+  }
+  function done(g) {
+    if (graded) return; graded = true;
+    if (!note.hidden) { S.news = Object.assign({}, S.news, { flnote: ((S.news || {}).flnote || 0) + 1 }); }
+    if (it.practice) { if (g === 0 && (it.again || 0) < 3) requeue(); }
+    else if (!it.again) {
+      if (g === 0) { srsReview(it.key, 0); requeue(); }
+      else if (isNew) requeue({ learn: true }); /* нове слово: ще раз у цій же сесії, і лише тоді — на завтра */
+      else srsReview(it.key, g);
+    } else {
+      if (g === 0) { if (it.learn) srsReview(it.key, 0); if (it.again < 3) requeue(); }
+      else if (it.learn) srsReview(it.key, g);
+    }
+    save();
+    if (!it.again) { track('fl', { k: it.key, ok: g ? 1 : 0, g, d: it.dir, ms: PL.shownAt ? Date.now() - PL.shownAt : 0 }); if (g) PL.stats.ok++; else PL.stats.bad++; }
+    next();
+  }
+  if (it.again) put(root, h('div', { class: 'tiny b', style: 'color:var(--blue-t)' }, it.learn ? 'Нове слово: ще раз, щоб закріпити' : 'Ще раз — щоб точно запам\'ятати'));
+  put(root, h('h2', null, toSk ? 'Як це словацькою?' : 'Що це означає?'),
+    h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: toSk ? 'uk' : 'sk' }, front), !toSk ? speakBtn(c.sk) : null), inp, verdict, bk, ex, mn, reveal), grade, note);
+  return {
+    keys: e => {
+      if (!shown) { if (e.key === 'Enter' || (!write && e.key === ' ')) { write ? check() : show(); return true; } return; }
+      const btns = grade.querySelectorAll('button');
+      if (e.key === 'Enter' || (!write && e.key === ' ')) { btns[btns.length - 1].click(); return true; }
+      const n = parseInt(e.key, 10); if (n >= 1 && n <= btns.length) { btns[n - 1].click(); return true; }
+    }, focus: write ? inp : reveal
+  };
 };
 
+const DIA_VAR = { a: 'aáä', e: 'eé', i: 'ií', o: 'oóô', u: 'uú', y: 'yý', c: 'cč', d: 'dď', l: 'lĺľ', n: 'nň', r: 'rŕ', s: 'sš', t: 'tť', z: 'zž' };
+const skWords = x => String(x || '').match(/\p{L}+/gu) || [];
+/** слова, де помилка була лише в діакритиці (порівнюємо правильну відповідь із твоєю) */
+function diaTargets(m) {
+  const e = m.e || (m.task && Array.isArray(m.task.a) ? m.task.a[0] : '') || '';
+  const ew = skWords(e), uw = skWords(m.u), out = [];
+  ew.forEach(w => { const lw = w.toLowerCase(), hit = uw.find(x => SK_STRIP(x).toLowerCase() === SK_STRIP(lw) && x.toLowerCase() !== lw); if (hit && !out.includes(w)) out.push(w); });
+  if (!out.length && !m.u) ew.filter(w => SK_STRIP(w) !== w).forEach(w => { if (!out.includes(w)) out.push(w); });
+  return { e, t: out.slice(0, 3) };
+}
+function diaItems(list) {
+  return list.map(([k, m]) => {
+    const L = C.lessons[m.lid] || null, d = diaTargets(m);
+    if (!d.t.length) return { type: m.task.t, L, task: m.task, mkey: k, fromMistakes: true };
+    return { type: 'dia', L, task: m.task, mkey: k, fromMistakes: true, dia: { e: d.e, t: d.t, uk: m.task.uk || '' } };
+  });
+}
+const DIA_LONG = 'áéíóúýô';
+/** коротке правило до слова: ритмічне правило, ä, ô, дифтонги; інакше — порада вимовити вголос */
+function diaRule(tg, built, ok) {
+  for (let i = 0; i < tg.length; i++) {
+    const w = [...tg[i].toLowerCase()], u = [...String(built[i] || '').toLowerCase()];
+    if (u.length !== w.length) continue;
+    const nuc = []; /* склади: позиція, довгий? */
+    for (let j = 0; j < w.length; j++) {
+      const ch = w[j], b = SK_STRIP(ch);
+      if (!'aeiouy'.includes(b)) continue;
+      if (ch === 'i' && 'aeu'.includes(w[j + 1] || '')) { nuc.push({ j, long: true, txt: w[j] + w[j + 1] }); j++; continue; }
+      nuc.push({ j, long: DIA_LONG.includes(ch), txt: ch });
+    }
+    for (let k = 1; k < nuc.length; k++) {
+      const n = nuc[k]; if (n.long || !nuc[k - 1].long) continue;
+      if (DIA_LONG.includes(u[n.j]) && SK_STRIP(u[n.j]) === w[n.j]) return 'Ритмічне правило: два довгі склади поспіль не стоять. Перед цим уже довге **' + nuc[k - 1].txt + '**, тому далі коротке **' + w[n.j] + '**: **' + tg[i] + '**.';
+    }
+  }
+  const all = tg.join(' ').toLowerCase();
+  if (/ä/.test(all)) return '**ä** пишеться лише після **b, p, m, v**: **mäso, päť, deväť**.';
+  if (/ô/.test(all)) return '**ô** читається як «уо» і буває в корені слова: **kôň, stôl, môj**.';
+  if (/i[aeu]/.test(all) && /í[aeu]|i[áéú]/.test(built.join(' ').toLowerCase())) return '**ia, ie, iu** — дифтонги, вони вже довгі, тому риску над ними не ставлять.';
+  if (ok) return '';
+  return 'Риска означає довгий звук. Вимов **' + tg[0] + '** уголос, протягуючи довгий голосний, — так написання легше запам\'ятати.';
+}
+RENDER.dia = (it, root) => {
+  const d = it.dia, tg = d.t;
+  put(root, h('h2', null, 'Торкнись літер, де потрібна риска чи гачек'));
+  if (d.uk) put(root, h('div', { class: 'sent' }, d.uk));
+  if (skWords(d.e).length <= tg.length && it.task && it.task.sk && /_{2,}/.test(it.task.sk)) put(root, h('div', { class: 'small muted', lang: 'sk' }, String(it.task.sk).replace(/_{2,}/g, '_____')));
+  else if (skWords(d.e).length > tg.length) {
+    let ctx = d.e; tg.forEach(w => { ctx = ctx.replace(new RegExp('(^|[^\\p{L}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^\\p{L}])', 'u'), '$1_____'); });
+    put(root, h('div', { class: 'small muted', lang: 'sk' }, ctx));
+  }
+  const rows = tg.map(w => {
+    const want = [...w], tiles = want.map(ch => {
+      const base = SK_STRIP(ch), lo = base.toLowerCase(), up = base !== lo, vars = DIA_VAR[lo] ? [...DIA_VAR[lo]].map(x => up ? x.toUpperCase() : x) : null;
+      const t = { want: ch, vars, i: 0, el: null };
+      t.el = h('button', { class: 'dtile' + (vars ? ' v' : ''), type: 'button', disabled: !vars, 'aria-label': 'Літера ' + base, onclick: () => { if (PL.ctl.locked) return; t.i = (t.i + 1) % t.vars.length; t.el.textContent = t.vars[t.i]; t.el.classList.toggle('on', t.i > 0); } }, base);
+      return t;
+    });
+    const row = h('div', { class: 'drow' }, h('div', { class: 'dtiles', lang: 'sk' }, tiles.map(t => t.el)), speakBtn(w));
+    return { w, tiles, row, corr: h('div', { class: 'small', hidden: true }) };
+  });
+  rows.forEach(r => put(root, r.row, r.corr));
+  put(root, h('p', { class: 'tiny muted' }, 'Торкнись літери ще раз, щоб змінити: a → á → ä, o → ó → ô, c → č, l → ĺ → ľ…'));
+  function check() {
+    if (PL.ctl.locked) return;
+    const built = rows.map(r => r.tiles.map(t => t.vars ? t.vars[t.i] : t.el.textContent).join(''));
+    const ok = rows.every((r, i) => built[i].toLowerCase() === r.w.toLowerCase());
+    rows.forEach((r, i) => {
+      r.tiles.forEach(t => { t.el.disabled = true; if (t.vars) t.el.classList.add((t.vars[t.i] === t.want) ? (t.i > 0 ? 'ok' : 'k') : 'bad'); });
+      if (built[i].toLowerCase() !== r.w.toLowerCase()) { r.corr.replaceChildren('Правильно: ', diaMark(r.w, built[i])); r.corr.hidden = false; }
+    });
+    feedback(it, { status: ok ? 'ok' : 'almost', answer: ok ? null : tg.join(', '), user: built.join(' '), why: diaRule(tg, built, ok) || undefined });
+  }
+  return { primary: { label: 'Перевірити', fn: check, keys: 'Enter · перевірити' } };
+};
 RENDER.choice = (it, root) => {
   const t = it.task; let sel = -1;
   const order = shuffle(t.o.map((x, i) => i));
@@ -1760,7 +1991,7 @@ VIEWS.lesson = (main, id) => {
 function addMyCard(sk, uk, ex) {
   const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4); S.mycards = S.mycards || {};
   S.mycards[id] = { sk, uk, ex: ex || '', ts: Date.now() };
-  S.cards['my:' + id] = { b: 1, due: addDays(today(), 1), t: Date.now() };
+  S.cards['my:' + id] = { b: 0, due: today(), lt: Date.now(), t: Date.now() };
   return id;
 }
 const normW = x => String(x || '').trim().toLowerCase().replace(/[.!?…,;:]+$/, '').replace(/\s+/g, ' ');
@@ -1817,19 +2048,42 @@ VIEWS.cards = main => {
   const due = dueCards();
   const total = Object.keys(S.cards).length;
   main.append(h('div', { class: 'stack' }, h('h1', null, 'Картки'),
-    h('div', { class: 'card raised' }, h('div', { class: 'spread' }, h('h2', null, 'На повтор зараз'), h('span', { class: 'badge' }, due.length)),
-      h('p', { class: 'muted small' }, 'Складні слова повертаються частіше: «не згадав» → завтра, «згадав» → через 2, 4, 8… днів. ' + Math.round((1 - oldShare()) * 100) + '% поточні уроки, ' + Math.round(oldShare() * 100) + '% старі (40%, якщо накопичилось 10+ помилок з минулих уроків).'),
-      h('button', { class: 'btn wide', disabled: !due.length, onclick: () => startSession({ title: 'Картки повторено', parts: [{ items: flashItems(pickCards(due, 20)) }] }) }, due.length ? 'Повторити' : 'Поки нічого')),
+    (() => {
+      const nNew = due.filter(x => cardLvl(S.cards[x.key]) === 0).length, nHard = due.filter(x => hardCard(S.cards[x.key])).length, nRep = due.length - nNew - nHard;
+      const parts = [nRep ? nRep + ' на повтор' : '', nNew ? nNew + ' ' + plural(nNew, 'нове', 'нових', 'нових') : '', nHard ? nHard + ' ' + plural(nHard, 'важке', 'важких', 'важких') : ''].filter(Boolean);
+      const mode = cardMode();
+      const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Режим карток' }, [['mix', 'Змішано'], ['rec', 'Впізнати'], ['w', 'Написати']].map(([k, t]) =>
+        h('button', { type: 'button', role: 'radio', 'aria-checked': mode === k ? 'true' : 'false', class: mode === k ? 'on' : '', onclick: () => { S.settings = Object.assign({}, S.settings, { cmode: k }); save(); render(); } }, t)));
+      const modeTip = { mix: 'Нові слова — впізнати, знайомі — часом написати самому.', rec: 'Бачиш слово — згадуєш переклад або навпаки.', w: 'Пишеш словацьке слово сам. Пропущена риска — «майже», без покарання.' }[mode];
+      return h('div', { class: 'card raised', style: 'gap:12px' }, h('div', { class: 'spread' }, h('h2', null, 'На сьогодні'), h('span', { class: 'badge' }, due.length)),
+        parts.length ? h('span', { class: 'small muted' }, parts.join(' · ')) : h('span', { class: 'small muted' }, 'Усе повторено. Нові слова з\'являться після днів уроків.'),
+        seg, h('span', { class: 'tiny muted', style: 'margin-top:-4px' }, modeTip),
+        h('button', { class: 'btn wide', disabled: !due.length, onclick: () => startSession({ title: 'Картки повторено', parts: [{ items: flashItems(pickCards(due, 20)) }] }) }, due.length ? 'Повторити' : 'Поки нічого'));
+    })(),
+    (() => {
+      const hard = Object.keys(S.cards).filter(k => hardCard(S.cards[k])).map(cardFromKey).filter(Boolean).sort((x, y) => (S.cards[y.key].l || 0) - (S.cards[x.key].l || 0));
+      if (!hard.length) return null;
+      return h('div', { class: 'card hardw', style: 'gap:10px' }, h('div', { class: 'spread' }, h('h3', null, 'Важкі слова'), h('span', { class: 'badge' }, hard.length)),
+        h('span', { class: 'small muted' }, 'Ті, які ти забував(-ла) 3+ рази. Окремо й коротко' + (aiOn() ? ', з асоціацією від ШІ.' : ', зі своєю асоціацією.')),
+        h('div', { class: 'row wrap', style: 'gap:6px' }, hard.slice(0, 3).map(x => h('span', { class: 'chip', lang: 'sk' }, x.c.sk)), hard.length > 3 ? h('span', { class: 'chip' }, '+' + (hard.length - 3)) : null),
+        h('button', { class: 'btn ghost', onclick: () => startSession({ title: 'Важкі слова повторено', label: 'Важкі слова', parts: [{ items: flashItems(shuffle(hard).slice(0, 20)).map(x => Object.assign(x, { practice: !cardIsDue(S.cards[x.key]) })) }] }) }, 'Тренувати'));
+    })(),
     h('div', { class: 'card' }, h('div', { class: 'spread wrap', style: 'gap:10px' }, h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('h3', null, 'Своє слово'), h('span', { class: 'small muted' }, 'Почув на занятті чи в місті — додай одразу, без сесії.')), h('button', { class: 'btn', onclick: () => myCardDialog() }, h('span', { class: 'row', style: 'gap:6px' }, icon('plus'), 'Додати слово')))),
+    h('div', { class: 'card', style: 'gap:10px' }, h('span', { class: 'lbl' }, 'Коли слово повернеться'),
+      h('div', { class: 'tline' }, ['сьогодні', 'завтра', '3 дні', 'тиждень', '2 тижні', 'місяць'].map(t => h('span', null, h('i'), t))),
+      h('span', { class: 'tiny muted' }, 'Нове слово спершу двічі за сесію, потім завтра. «Легко» — далі за шкалою, «Важко» — повернеться скоро, «Забув» — назад на 2 кроки, а не з нуля.')),
+    CLOUD ? h('div', { class: 'card', style: 'flex-direction:row;align-items:center;gap:12px' },
+      h('div', { class: 'col grow', style: 'gap:2px' }, h('b', null, 'Нагадати ввечері'), h('span', { class: 'tiny muted' }, !Object.keys(NT.devices || {}).length ? 'Спершу увімкни сповіщення: «Налаштування» → «Сповіщення».' : !NT.on ? 'Усі сповіщення зараз вимкнено в «Налаштуваннях».' : 'О ' + NT.cardsAt + ', якщо слова на сьогодні ще не повторені. Час — у «Налаштуваннях».')),
+      h('button', { class: 'switch' + (NT.cards ? ' on' : ''), role: 'switch', 'aria-checked': NT.cards ? 'true' : 'false', 'aria-label': 'Нагадати ввечері про картки', onclick: () => { ntSet({ cards: !NT.cards }); render(); toast(NT.cards ? 'Нагадаю о ' + NT.cardsAt + ', якщо будуть слова' : 'Вечірнє нагадування про картки вимкнено'); } })) : null,
     h('p', { class: 'muted small' }, 'Вивчено слів: ' + total + '. Нові слова додаються в днях уроків, а свої — кнопкою вище, у «Фразах» або натисканням на слово в завданні чи тексті → «+ в картки».'),
     (() => { const ML = myLesson(); if (!ML.cards.length) return null;
       return h('div', { class: 'card' }, h('div', { class: 'spread' }, h('h3', null, 'Мої слова (' + ML.cards.length + ')'), h('button', { class: 'btn ghost small', onclick: () => startSession({ title: 'Мої слова повторено', label: 'Мої слова', parts: [{ items: flashItems(shuffle(ML.cards.map(c => ({ L: ML, c, key: 'my:' + c.id }))).sort((x, y) => ((S.cards[x.key] || {}).b || 0) - ((S.cards[y.key] || {}).b || 0)).slice(0, 25)) }] }) }, ML.cards.length > 25 ? 'Пройти 25 найслабших' : 'Пройти всі')),
-        h('div', { class: 'list' }, ML.cards.slice().reverse().map(c => { const st = S.cards['my:' + c.id]; return h('div', { class: 'li' }, h('span', { class: 'b grow', lang: 'sk' }, c.sk), h('span', { class: 'muted small grow' }, c.uk), h('span', { class: 'tiny muted' }, st ? 'рівень ' + st.b : 'нове'),
+        h('div', { class: 'list' }, ML.cards.slice().reverse().map(c => { const st = S.cards['my:' + c.id]; return h('div', { class: 'li' }, h('span', { class: 'b grow', lang: 'sk' }, c.sk), h('span', { class: 'muted small grow' }, c.uk), h('span', { class: 'tiny muted' }, st ? lvlLabel(st) : 'нове'),
           h('button', { class: 'iconbtn', 'aria-label': 'Виправити ' + c.sk, title: 'Виправити', onclick: () => myCardDialog(S.mycards[c.id], c.id) }, icon('pen')),
           h('button', { class: 'iconbtn', 'aria-label': 'Видалити ' + c.sk, onclick: () => dialog('Видалити «' + c.sk + '»?', h('p', null, 'Картка зникне з «Моїх слів» і повторень.'), [['Скасувати', () => { }, 'ghost'], ['Видалити', () => { S.mycards[c.id] = { gone: true, ts: Date.now() }; delete S.cards['my:' + c.id]; save(); render(); }, 'orange']]) }, icon('x'))); }))); })(),
     Object.values(C.lessons).sort((a, b) => a.track.localeCompare(b.track) || a.num - b.num).map(L => h('div', { class: 'card' },
       h('div', { class: 'spread' }, h('h3', null, (L.track === 'g' ? 'Граматика' : 'Лексика') + ' · урок ' + L.num), h('button', { class: 'btn ghost small', onclick: () => startSession({ title: 'Картки уроку ' + L.num, parts: [{ items: flashItems(shuffle(L.cards.map(c => ({ L, c, key: L.id + ':' + c.id }))).sort((x, y) => ((S.cards[x.key] || {}).b || 0) - ((S.cards[y.key] || {}).b || 0)).slice(0, 25)) }] }) }, L.cards.length > 25 ? 'Пройти 25 найслабших' : 'Пройти всі')),
-      h('div', { class: 'list' }, L.cards.map(c => { const s = S.cards[L.id + ':' + c.id]; return h('div', { class: 'li' }, h('span', { class: 'b grow', lang: 'sk' }, c.sk), h('span', { class: 'muted small grow' }, c.uk), h('span', { class: 'tiny muted' }, s ? 'рівень ' + s.b : 'нове')); }))))));
+      h('div', { class: 'list' }, L.cards.map(c => { const s = S.cards[L.id + ':' + c.id]; return h('div', { class: 'li' }, h('span', { class: 'b grow', lang: 'sk' }, c.sk), h('span', { class: 'muted small grow' }, c.uk), h('span', { class: 'tiny muted' }, s ? lvlLabel(s) : 'нове')); }))))));
 };
 
 VIEWS.cheats = main => {
@@ -1966,12 +2220,50 @@ VIEWS.det = main => {
   prepInp.addEventListener('keydown', e => { if (e.key === 'Enter') run(inp.value); });
 };
 
+const MS_OPEN = {};
+/** сесія з помилок по 15, з кнопкою «Ще 15» у кінці, поки лишаються */
+function mistakeRun(filter, title, dia) {
+  const pool = () => shuffle(Object.entries(S.mistakes).filter(([k, m]) => m && m.task && mOpen(m) && (!filter || filter(m))));
+  const first = pool(); if (!first.length) { toast('Тут поки нічого немає'); return; }
+  const used = new Set();
+  const run = list => {
+    const pick = list.slice(0, 15); pick.forEach(([k]) => used.add(k));
+    startSession({ title, label: title, parts: [{ items: dia ? diaItems(pick) : pick.map(([k, m]) => ({ type: m.task.t, L: C.lessons[m.lid] || null, task: m.task, mkey: k, fromMistakes: true, phr: /^phr:/.test(k) ? k.split(':').slice(1, 3).join(':') : undefined })) }],
+      more: () => { const rest = pool().filter(([k]) => !used.has(k)); return rest.length ? { label: 'Ще ' + Math.min(15, rest.length) + ' (лишилось ' + rest.length + ')', fn: () => run(rest) } : null; } });
+  };
+  run(first);
+}
+function mistakeRow(k, m) {
+  const t = m.task || {}, cat = mCat(m);
+  const label = (cat === 'dia' && m.e) ? (() => { const d = diaTargets(m); return d.t.length ? h('span', { class: 'b', lang: 'sk' }, d.t.map((w, i) => [i ? ', ' : '', diaMark(w, (skWords(m.u).find(x => SK_STRIP(x).toLowerCase() === SK_STRIP(w).toLowerCase())) || '')])) : h('span', { class: 'b', lang: 'sk' }, m.e); })()
+    : h('span', { class: 'b', lang: t.sk || t.word ? 'sk' : 'uk' }, String(t.sk || t.word || t.uk || t.q || m.e || 'Завдання').replace(/_{2,}/g, '___'));
+  const sub = m.u ? 'ти: ' + m.u : (t.q || t.kick || '');
+  return h('div', { class: 'mi' }, h('div', { class: 'col grow', style: 'gap:2px;min-width:0' }, label, sub ? h('span', { class: 'tiny muted', lang: m.u ? 'sk' : 'uk' }, sub) : null), m.n > 1 ? h('span', { class: 'tiny muted', title: 'Скільки разів помилявся(-лась)' }, '×' + m.n) : null);
+}
 VIEWS.mistakes = main => {
-  const items = Object.entries(S.mistakes);
+  const all = Object.entries(S.mistakes).filter(([k, m]) => m && m.task), open = all.filter(([k, m]) => mOpen(m)), pend = all.filter(([k, m]) => !mOpen(m));
+  const by = {}; M_CATS.forEach(c => { by[c.k] = open.filter(([k, m]) => mCat(m) === c.k).sort((x, y) => (y[1].last || '').localeCompare(x[1].last || '')); });
+  if (!Object.keys(MS_OPEN).length) { const f = M_CATS.find(c => by[c.k].length); if (f) MS_OPEN[f.k] = 1; }
+  const sec = c => {
+    const list = by[c.k], isOpen = !!MS_OPEN[c.k] && list.length, full = MS_OPEN[c.k] === 2;
+    const head = h('button', { class: 'msec-h', type: 'button', disabled: !list.length, 'aria-expanded': isOpen ? 'true' : 'false', onclick: () => { MS_OPEN[c.k] = MS_OPEN[c.k] ? 0 : 1; render(); } },
+      h('span', { class: 'msec-ic ' + c.cls, lang: 'sk' }, c.ic), h('span', { class: 'col grow', style: 'gap:1px;min-width:0;text-align:left' }, h('span', { class: 'b' }, c.t), h('span', { class: 'tiny muted' }, c.d)),
+      h('span', { class: 'msec-n' }, list.length), list.length ? h('span', { class: 'chev' + (isOpen ? ' up' : '') }, '›') : null);
+    if (!isOpen) return h('div', { class: 'msec' + (list.length ? '' : ' empty') }, head);
+    const shown = full ? list : list.slice(0, 4);
+    return h('div', { class: 'msec open' + (c.k === 'dia' ? ' mdia' : '') }, head,
+      h('div', { class: 'mlist' }, shown.map(([k, m]) => mistakeRow(k, m))),
+      list.length > shown.length ? h('button', { class: 'link small b', style: 'align-self:center', onclick: () => { MS_OPEN[c.k] = 2; render(); } }, 'Показати всі (' + list.length + ')') : null,
+      h('button', { class: 'btn', onclick: () => mistakeRun(m => mCat(m) === c.k, c.k === 'dia' ? 'Діакритика' : c.t, c.k === 'dia') }, c.k === 'dia' ? 'Тренувати діакритику' : 'Пройти' + (list.length > 15 ? ' · 15 із ' + list.length : ' (' + list.length + ')')));
+  };
+  const due = pend.filter(([k, m]) => m.fx < today());
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Помилки'),
-    h('p', { class: 'muted' }, 'Відповіси правильно (тут, у днях повторення чи будь-де ще), і завдання зникне зі списку. Помилки також потрапляють у дні повторення й розминки.'),
-    h('button', { class: 'btn wide', disabled: !items.length, onclick: () => startSession({ title: 'Помилки пройдено', parts: [{ items: shuffle(mistakeItems()).slice(0, 15) }] }) }, items.length ? 'Пройти помилки (' + Math.min(15, items.length) + ')' : 'Помилок немає'),
-    items.length ? h('div', { class: 'card' }, h('div', { class: 'list' }, items.map(([k, m]) => h('div', { class: 'li' }, h('div', { class: 'col grow', style: 'gap:0' }, h('span', { class: 'b', lang: m.task.sk || m.task.word ? 'sk' : 'uk' }, m.task.sk || m.task.word || m.task.uk || m.task.q || 'Завдання'), h('span', { class: 'tiny muted' }, (m.task.q || '') + ' · помилок: ' + m.n + '')))))) : null));
+    h('p', { class: 'muted' }, open.length ? 'Завдання зникає, коли відповіси правильно двічі в різні дні: тут, у днях повторення чи будь-де ще.' : 'Невиправлених помилок немає.'),
+    open.length ? h('button', { class: 'btn wide', onclick: () => mistakeRun(null, 'Помилки пройдено') }, 'Пройти все · ' + (open.length > 15 ? '15 із ' + open.length : open.length)) : null,
+    open.length > 15 ? h('p', { class: 'tiny muted', style: 'margin-top:-8px;text-align:center' }, 'Після цих 15 запропоную наступні') : null,
+    M_CATS.map(sec),
+    pend.length ? h('div', { class: 'card', style: 'gap:8px' }, h('div', { class: 'spread wrap', style: 'gap:8px' }, h('div', { class: 'col', style: 'gap:2px' }, h('b', null, 'Ще перевірю: ' + pend.length), h('span', { class: 'small muted' }, 'Ти вже відповів(-ла) правильно один раз. Ці завдання самі повернуться в розминках і днях повторення через 2 дні.')),
+      due.length ? h('button', { class: 'btn ghost small', onclick: () => startSession({ title: 'Перевірку пройдено', parts: [{ items: shuffle(due).slice(0, 15).map(([k, m]) => ({ type: m.task.t, L: C.lessons[m.lid] || null, task: m.task, mkey: k, fromMistakes: true })) }] }) }, 'Перевірити зараз (' + due.length + ')') : null)) : null));
 };
 
 VIEWS.reading = main => {
@@ -2171,7 +2463,7 @@ VIEWS.phrases = (main, sub) => {
       h('div', { class: 'col', style: 'gap:0' }, h('span', { class: 'b' }, t), h('span', { class: 'tiny muted' }, dis ? 'потрібна словацька озвучка на пристрої' : d))); };
   const nBtn = n => h('button', { class: 'chip' + (pref.n === n ? ' on' : ''), 'aria-pressed': pref.n === n ? 'true' : 'false', onclick: () => { phrSetPref({ n }); render(); } }, n + ' завдань');
   const inTopics = P.groups.filter(g => pref.topics.includes(g.id)).reduce((n, g) => n + g.items.length, 0);
-  const mist = Object.keys(S.mistakes).filter(k => /^phr:/.test(k)).length;
+  const mist = Object.keys(S.mistakes).filter(k => /^phr:/.test(k) && mOpen(S.mistakes[k])).length;
   const start = h('div', { class: 'card raised' },
     h('div', { class: 'spread wrap', style: 'gap:8px' }, h('h2', null, 'Потренуватися'), h('span', { class: 'small muted' }, 'Фраз у вибраних темах: ' + inTopics)),
     h('div', { class: 'row wrap', style: 'gap:6px' }, [10, 20, 30].map(nBtn)),
@@ -2288,7 +2580,7 @@ function importDialog() {
    Налаштування й підписки пристроїв лежать у notify/{uid} (читає лише власник і воркер Cloudflare).
    Воркер щохвилини читає ці документи й шле нагадування. Тут лише налаштування й підписка. */
 const VAPID_PUBLIC = 'BIbo5zh4DcK8Mnsqxdyt2cBd3T84U-p5OL5uzRgLofKcVeir7KkXMTCB0N-ZI9fT4IxMa3mhLR9w71iuT5C3z3g';
-const NT_DEF = { on: true, daily: '20:00', dailyOn: true, cls: 60, devices: {}, test: 0 };
+const NT_DEF = { on: true, daily: '20:00', dailyOn: true, cls: 60, cards: true, cardsAt: '20:30', devices: {}, test: 0 };
 let NT = clone(NT_DEF), NT_LAST = '', ntT = null;
 const DEV = (() => { let d = Store.get('dev', null); if (!d) { d = Math.random().toString(36).slice(2, 10); Store.set('dev', d); } return d; })();
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -2304,15 +2596,21 @@ function ntDoc() {
   const sess = Object.keys(S.daily || {}).sort(), cut = addDays(today(), -60), moves = {};
   Object.entries(allMoves()).forEach(([k, v]) => { if (k >= cut) moves[k] = v; });
   let tz = 'Europe/Kyiv'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { }
-  return { v: 1, name: PROFILE, tz, on: !!NT.on, daily: NT.dailyOn ? NT.daily : '', cls: onCourse() ? NT.cls || 0 : 0, devices: NT.devices, done: sess[sess.length - 1] || '', next, lessons, sched: { days: CLASSES, h: CLASS_TIME[0], m: CLASS_TIME[1] }, moves, test: NT.test || 0, sts: NT.sts || 0 };
+  return { v: 1, name: PROFILE, tz, on: !!NT.on, daily: NT.dailyOn ? NT.daily : '', cls: onCourse() ? NT.cls || 0 : 0, devices: NT.devices, done: sess[sess.length - 1] || '', next, lessons, sched: { days: CLASSES, h: CLASS_TIME[0], m: CLASS_TIME[1] }, moves, test: NT.test || 0, sts: NT.sts || 0, cards: NT.cards ? NT.cardsAt : '', cdue: cardDueMap() };
+}
+/** скільки карток чекатиме на кожен з найближчих 14 днів (якщо нічого не повторювати) — для вечірнього нагадування */
+function cardDueMap() {
+  const out = {}, ds = Object.values(S.cards).map(c => c && c.due || '').filter(Boolean);
+  for (let i = 0; i < 14; i++) { const d = addDays(today(), i), n = ds.filter(x => x <= d).length; if (n) out[d] = n; }
+  return out;
 }
 /* Документ сповіщень спільний для всіх твоїх пристроїв. Щоб застосунок, який довго висів у фоні,
    не затер свіжі налаштування чи підписки інших пристроїв, перед записом читаємо документ із бази й зливаємо:
    налаштування — новіші за часом (sts), пристрої — чужі з бази, свій — із цього пристрою. */
-const NT_KEYS = ['on', 'daily', 'dailyOn', 'cls'];
+const NT_KEYS = ['on', 'daily', 'dailyOn', 'cls', 'cards', 'cardsAt'];
 function ntAdopt(r) {
   if (!r) return;
-  if ((r.sts || 0) > (NT.sts || 0)) Object.assign(NT, { on: r.on !== false, dailyOn: !!r.daily, daily: r.daily || NT.daily, cls: r.cls || 0, sts: r.sts || 0 });
+  if ((r.sts || 0) > (NT.sts || 0)) Object.assign(NT, { on: r.on !== false, dailyOn: !!r.daily, daily: r.daily || NT.daily, cls: r.cls || 0, cards: 'cards' in r ? !!r.cards : NT.cards, cardsAt: r.cards || NT.cardsAt, sts: r.sts || 0 });
   const dev = Object.assign({}, r.devices || {});
   if (NT.devices[DEV]) dev[DEV] = NT.devices[DEV]; else delete dev[DEV];
   NT.devices = dev; NT.test = Math.max(NT.test || 0, r.test || 0);
@@ -2331,7 +2629,7 @@ function ntSync(now) {
       if (json !== NT_LAST) { await window.Cloud.saveNotify(UID, json); NT_LAST = json; }
     } catch (e) { toast('Налаштування сповіщень не збереглися: ' + (e.code || e.message)); }
     ntBusy = false;
-  }, now ? 0 : 2500);
+  }, now ? 0 : ($('#player') && !$('#player').hidden ? 20000 : 2500)); /* під час сесії не пишемо після кожної картки */
 }
 function ntSet(patch, now) { Object.assign(NT, patch); if (NT_KEYS.some(k => k in patch)) NT.sts = Date.now(); Store.set('nt.' + PROFILE, NT); ntSync(now); }
 async function ntLoad() {
@@ -2392,6 +2690,8 @@ function notifyCard() {
     h('div', { class: 'col', style: 'gap:12px;opacity:' + (NT.on ? 1 : .55) },
       h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.dailyOn, v => { ntSet({ dailyOn: v }); render(); }, 'Щоденне нагадування о'), tIn),
       h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Не прийде, якщо день на сьогодні вже пройдено. Якщо кілька днів не займаєшся — приходить рідше: через день, потім раз на тиждень.'),
+      h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.cards, v => { ntSet({ cards: v }); render(); }, 'Картки ввечері о'), h('input', { type: 'time', class: 'txt', step: 300, value: NT.cardsAt, 'aria-label': 'Час нагадування про картки', style: 'width:130px;padding:8px 10px', disabled: !NT.cards || !NT.on, onchange: e => { if (e.target.value) ntSet({ cardsAt: e.target.value }); toast('Про картки нагадаю о ' + e.target.value); } })),
+      h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Лише якщо є слова на сьогодні, які ще не повторені.'),
       onCourse() ? h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.cls > 0, v => { ntSet({ cls: v ? 60 : 0 }); render(); }, 'Про заняття за'), cSel) : null,
       onCourse() ? h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Враховує перенесення й скасування.') : null),
     chk(!NT.on, v => { ntSet({ on: !v }, true); render(); toast(v ? 'Усі сповіщення вимкнено' : 'Сповіщення знову увімкнено'); }, 'Вимкнути всі сповіщення'),
@@ -3292,14 +3592,18 @@ function helpSections() {
       'У тій самій плашці є **«+ в картки»** (слово піде в «Мої слова») і **«Виправити»** (твій переклад замість платформного — бачиш лише ти; «Повернути як було» скасовує).' + (aiOn() ? ' Якщо перекладу слова ще немає — **«Перекласти · ШІ»**.' : ''),
       '**Озвучка:** повторне натискання того самого динаміка зупиняє читання.'] },
     { id: 'cards', t: 'Картки й «Мої слова»', b: [
-      'Нові слова з\'являються в днях уроків. Далі вони повертаються з інтервалами: **«Не згадав»** — завтра, **«Згадав»** — через 2, 4, 8, 16, а потім 32 дні. Що краще знаєш слово, то рідше воно трапляється.',
+      'Нові слова з\'являються в днях уроків і того ж дня ввечері вже чекають на повтор. Далі шкала: **завтра → 3 дні → тиждень → 2 тижні → місяць → 2 місяці**.',
+      ['ul', '**«Легко»** — слово йде далі за шкалою.', '**«Важко»** — рівень не росте, слово повернеться скоро.', '**«Забув»** — картка повернеться в цій же сесії через кілька інших, поки не згадаєш, а рівень падає на 2 кроки, не з нуля.', 'Нове слово в сесії показується двічі, і лише потім іде на завтра.'],
+      'Режим на сторінці «Картки»: **«Змішано»** (нові впізнаєш, знайомі часом пишеш сам), **«Впізнати»** або **«Написати»**. Коли пишеш, пропущена риска — це «майже», без покарання.',
+      '**«Важкі слова»** — ті, які ти забув 3+ рази. Їх можна тренувати окремо, а на звороті картки — додати асоціацію: від ШІ (зберігається, повторний перегляд безкоштовний) або свою.',
+      'Вечірнє нагадування про картки вмикається на сторінці «Картки» або в «Налаштуваннях» → «Сповіщення» (там і час). Приходить, лише якщо слова на сьогодні ще не повторені.',
       'У «Сесії на сьогодні» до 15 карток. Якщо чекає більше, на головній з\'являється плашка **«Понад сесію ще N карток»** з кнопкою «Повторити 20» — тисни скільки хочеш.',
       'Сторінка **«Картки»**: усі слова по уроках з рівнями, «Пройти всі» або «Пройти 25 найслабших».',
       '**«Мої слова»** — те, що ти додав сам. Додати можна будь-коли: «Картки» → **«Додати слово»** (слово, переклад і, якщо хочеш, приклад), у **«Тренажері фраз»** — плюсом біля фрази в списку, або в завданні чи тексті: натисни на слово → «+ в картки». Повторюються вони так само; виправити — олівцем, видалити — хрестиком у списку.'] },
     { id: 'mistakes', t: 'Помилки', b: [
-      'Неправильна відповідь або «Майже» потрапляє в розділ **«Помилки»**.',
-      ['ul', 'За замовчуванням неправильна відповідь **повторюється в кінці сесії**. Відповів правильно — в «Помилки» вона не йде.', 'Якщо хочеш, щоб помилки одразу лишались у «Помилках», вимкни повтор: «Ще» → **«Повтор помилок у кінці сесії»**.', 'Помилка зникає, коли ти правильно відповіси на те саме завдання — будь-де: у «Помилках», у дні повторення, у розминці чи в «Повторенні».'],
-      'Помилки повертаються в днях повторення й розминці, а розділ «Помилки» дає 15 випадкових за раз.'] },
+      'Неправильна відповідь або «Майже» потрапляє в розділ **«Помилки»**. Там вони розбиті на 4 групи: **лише діакритика**, **форми слів**, **вибір і пари**, **речення**. Кожну групу можна пройти окремо.',
+      ['ul', '**Помилка зникає після двох правильних відповідей у різні дні** — будь-де: у «Помилках», розминці, днях повторення чи «Повторенні». Після першої вона ховається в рядок **«Ще перевірю»** і не рахується в числі помилок, а через 2 дні сама повертається в розминку.', 'Неправильна відповідь **повторюється в кінці сесії** (вимкнути: «Ще» → **«Повтор помилок у кінці сесії»**). Правильна відповідь там — це перша з двох.', 'За раз — 15 завдань. Наприкінці буде кнопка **«Ще 15»**, якщо лишились.'],
+      '**Тренування діакритики**: слово складене з літер, торкаєшся потрібної — вона змінюється (a → á → ä, c → č). Після відповіді — коротке правило: ритмічне правило, коли пишеться ä, ô, дифтонги.'] },
     { id: 'review', t: 'Повторення', b: [
       '**«Повторення»** — 15 коротких контрольних, кожна по 2–4 уроках. Перевіряють, чи тема лишилася в голові через тижні.',
       ['ul', 'Повторення **відкривається**, коли курс уже пройшов його уроки (наприклад, курс на уроці 10 — відкриті повторення 1–4, а повторення 5 до уроків 9–10 відкриється, коли курс перейде на 11-й), **або** коли ти сам пройшов на платформі всі звичайні дні граматичних уроків блоку (дні «Повторення 1/2» не потрібні). На закритій картці видно, скільки днів лишилося.', '**Режим контрольної:** без шпаргалки й підказок, помилки не повторюються в кінці. Пояснення ШІ — після відповіді.', RV_PASS + '% і більше — повторення **зараховано** ✓. Можна перепроходити скільки завгодно, завдання щоразу трохи інші.', 'Наприкінці — результат **по темах**. Якщо тема слабка (менше ' + RV_WEAK + '%), кнопка «Перепройти» відкриє саме той день уроку, де її розбирали.', 'Помилки з повторення, як і завжди, потрапляють у «Помилки».', 'Коли відкривається нове повторення або є слабка тема, на **«Сьогодні»** з\'являється маленька картка. «Пізніше» її ховає (слабку тему — на 3 дні).']] },
