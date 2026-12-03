@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.5.0 (01.12.2026)';
+const APP_VERSION = '4.5.1 (03.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -2696,7 +2696,9 @@ function notifyCard() {
       onCourse() ? h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Враховує перенесення й скасування.') : null),
     chk(!NT.on, v => { ntSet({ on: !v }, true); render(); toast(v ? 'Усі сповіщення вимкнено' : 'Сповіщення знову увімкнено'); }, 'Вимкнути всі сповіщення'),
     h('div', { class: 'spread' }, h('span', { class: 'small muted' }, nDev ? 'Пристроїв зі сповіщеннями: ' + nDev + ' (' + Object.values(NT.devices).map(d => d.ua).join(', ') + ')' : 'Сповіщення ще не увімкнено на жодному пристрої.'),
-      h('button', { class: 'btn ghost small', disabled: !nDev || !NT.on, onclick: () => { ntSet({ test: Date.now() }, true); toast('Тестове сповіщення прийде протягом хвилини-двох'); } }, 'Перевірити')));
+      h('div', { class: 'row wrap', style: 'gap:8px' },
+        h('button', { class: 'btn ghost small', disabled: !nDev || !NT.on, onclick: () => { ntSet({ test: Date.now() }, true); toast('Тестове сповіщення прийде протягом хвилини-двох'); } }, 'Перевірити'),
+        h('button', { class: 'btn ghost small', disabled: !nDev || !NT.on, title: 'Як справжнє нагадування: прийде, коли телефон уже заблокований', onclick: () => { ntSet({ test: Date.now() + 3 * 60000 }, true); toast('Через 3 хв прийде тест. Заблокуй телефон і не відкривай платформу'); } }, 'Через 3 хв'))));
 }
 
 
