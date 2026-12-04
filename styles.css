@@ -632,3 +632,8 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 .switch:after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
 .switch.on{background:var(--green)}
 .switch.on:after{left:23px}
+.nw{white-space:nowrap}
+.popdia .dia{gap:4px;flex-wrap:wrap}
+.popdia{width:100%}
+.popdia .dia button{width:32px;height:32px;font-size:15px;border-radius:8px;color:#1f2a22;background:#fff;border-color:#cfd8cf}
+.flash .dia{justify-content:center;flex-wrap:wrap;max-width:440px}

@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.5.1 (03.12.2026)';
+const APP_VERSION = '4.5.2 (04.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -835,7 +835,7 @@ function feedback(it, res) {
   const t = titles[res.status]; const title = t[Math.floor(Math.random() * t.length)];
   const foot = $('#pl-foot'); foot.hidden = false; foot.className = 'pl-foot ' + res.status;
   const fb = h('div', { class: 'fb', role: 'status' }, h('div', { class: 't' }, title));
-  if (res.status === 'almost') fb.append(h('div', null, 'Правильно: ', highlightMissing(res.answer, res.user), '. Перевір діакритику.'));
+  if (res.status === 'almost') fb.append(h('div', null, 'Правильно: ', highlightMissing(res.answer, res.user), /[.!?…:;]["»“”)]*\s*$/.test(String(res.answer || '')) ? ' Перевір діакритику.' : '. Перевір діакритику.'));
   const fpop = wpop();
   if (res.status === 'bad' && res.answer) fb.append(h('div', null, 'Правильна відповідь: ', h('b', { lang: 'sk' }, tapText(res.answer, fpop))));
   if (res.why) fb.append(h('div', null, h('b', null, (it.task && it.task.whyLabel) || 'Чому: '), it.task && it.task.whyLabel ? h('span', { lang: 'sk' }, tapText(res.why, fpop)) : rich(res.why)));
@@ -1033,9 +1033,11 @@ function tapText(text, pop, ctx) {
     seg.split(/(\s+)/).forEach(tok => {
       const m = tok.match(/^([„“"(«–—-]*)(.*?)([.,!?;:)“"”»…→]*)$/); const word = m ? m[2] : tok, g = word && /[a-záäčďéíĺľňóôŕšťúýž]/i.test(word) ? glossOf(word) : null;
       if (!pop || (!g && !(word && aiOn() && word.length > 1 && /[a-záäčďéíĺľňóôŕšťúýž]/i.test(word)))) { host.append(tok); return; }
-      if (m[1]) host.append(m[1]);
+      /* розділові знаки «приклеюємо» до слова, щоб крапка не переносилась окремо на новий рядок */
+      const out = (m[1] || m[3]) ? h('span', { class: 'nw' }) : host;
+      if (m[1]) out.append(m[1]);
       const b = h('button', { class: 'w', type: 'button', onclick: e => { e.stopPropagation(); const was = b.classList.contains('on'); document.querySelectorAll('.w.on').forEach(x => x.classList.remove('on')); if (was) { pop.hidden = true; return; } b.classList.add('on'); wordPopFill(pop, word, glossOf(word) || g, ctx || text, () => b.classList.remove('on')); } }, word);
-      host.append(b); if (m[3]) host.append(m[3]);
+      out.append(b); if (m[3]) out.append(m[3]); if (out !== host) host.append(out);
     });
     if (bold) f.append(host);
   });
@@ -1103,10 +1105,10 @@ function wordPopFill(pop, word, g, ctx, onClose) {
       const a = sk.value.trim(), b = uk.value.trim(); if (!a || !b) { toast('Заповни слово й переклад'); return; }
       const id = 'w' + Date.now().toString(36); S.mycards = S.mycards || {};
       addMyCard(a, b, exampleFor(ctx, word)); save();
-      track('myc', { w: a, uk: b }); toast('Додано в «Мої слова»: повтор завтра'); view();
+      track('myc', { w: a, uk: b }); toast('Додано в «Мої слова»: повтор сьогодні ввечері'); view();
     };
     [sk, uk].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); }));
-    form('Додати в картки', [dup ? h('span', { class: 'tiny', style: 'opacity:.8' }, 'Це слово вже є в картках уроку ' + dup.num + ', але можна додати й до своїх.') : null, sk, uk].filter(Boolean),
+    form('Додати в картки', [dup ? h('span', { class: 'tiny', style: 'opacity:.8' }, 'Це слово вже є в картках уроку ' + dup.num + ', але можна додати й до своїх.') : null, sk, h('div', { class: 'popdia' }, diaBar(sk)), uk].filter(Boolean),
       [h('button', { class: 'popbtn on', type: 'button', onclick: ok }, 'Додати'), h('button', { class: 'popbtn', type: 'button', onclick: view }, 'Скасувати')]);
     setTimeout(() => uk.focus(), 30);
   }
@@ -1130,8 +1132,11 @@ function sentence(sk, blankText, tap = true) {
   parts.forEach((p, i) => { el.append(pop ? tapText(p, pop, sk) : rich(p)); if (i < parts.length - 1) el.append(h('span', { class: 'blank' }, blankText || ' ')); });
   return pop ? h('div', { class: 'col sentwrap', style: 'gap:8px' }, el, pop) : el;
 }
+/** рядок букв з діакритикою; вставляє в поле, де зараз курсор (якщо це текстове поле), інакше — у своє */
 function diaBar(input) {
   return h('div', { class: 'dia', 'aria-label': 'Літери з діакритикою' }, DIA.map(ch => h('button', { type: 'button', tabindex: '-1', onmousedown: e => e.preventDefault(), onclick: () => {
+    const ae = document.activeElement;
+    if (ae && ae !== input && !ae.disabled && !ae.readOnly && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|)$/.test(ae.type || '')))) input = ae;
     const s = input.selectionStart ?? input.value.length, e2 = input.selectionEnd ?? s;
     input.value = input.value.slice(0, s) + ch + input.value.slice(e2); input.focus(); input.setSelectionRange(s + 1, s + 1); input.dispatchEvent(new Event('input'));
   } }, ch)));
@@ -1244,7 +1249,7 @@ RENDER.flash = (it, root) => {
   const note = h('p', { class: 'tiny muted', style: 'text-align:center;margin:0', hidden: true }, '«Забув» — картка повернеться через кілька інших, поки не згадаєш.');
   function check() {
     if (!inp.value.trim()) { inp.focus(); return; }
-    res = cardCheck(c.sk, inp.value); inp.disabled = true;
+    res = cardCheck(c.sk, inp.value); inp.disabled = true; inp.parentNode.querySelectorAll('.dia button').forEach(b => { b.disabled = true; });
     inp.classList.add(res === 'ok' ? 'ok' : 'bad');
     verdict.replaceChildren(res === 'ok' ? h('b', { class: 'okc' }, 'Правильно!') : res === 'almost' ? h('span', null, h('b', { class: 'alc' }, 'Майже. '), 'Перевір риски й гачеки: ', diaMark(cardAnswers(c.sk).find(x => SK_STRIP(x) === SK_STRIP(ansNorm(inp.value))) || c.sk, ansNorm(inp.value))) : h('span', null, h('b', { class: 'badc' }, 'Не зовсім. '), 'Правильно так:'));
     verdict.hidden = false; show();
@@ -1281,7 +1286,7 @@ RENDER.flash = (it, root) => {
   }
   if (it.again) put(root, h('div', { class: 'tiny b', style: 'color:var(--blue-t)' }, it.learn ? 'Нове слово: ще раз, щоб закріпити' : 'Ще раз — щоб точно запам\'ятати'));
   put(root, h('h2', null, toSk ? 'Як це словацькою?' : 'Що це означає?'),
-    h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: toSk ? 'uk' : 'sk' }, front), !toSk ? speakBtn(c.sk) : null), inp, verdict, bk, ex, mn, reveal), grade, note);
+    h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: toSk ? 'uk' : 'sk' }, front), !toSk ? speakBtn(c.sk) : null), inp, write ? diaBar(inp) : null, verdict, bk, ex, mn, reveal), grade, note);
   return {
     keys: e => {
       if (!shown) { if (e.key === 'Enter' || (!write && e.key === ' ')) { write ? check() : show(); return true; } return; }
@@ -1541,7 +1546,7 @@ RENDER.build = (it, root) => {
   function check() {
     if (PL.ctl.locked || !line.length) return;
     const val = line.map(x => x.w).join(' ');
-    const res = checkSent(val, [t.sk].concat(t.alt || [])); if (res.status === 'almost') res.status = 'ok'; res.why = t.why;
+    const res = checkSent(val, [t.sk].concat(t.alt || [])); if (res.status === 'almost') res.status = 'ok'; res.why = t.why; res.user = res.user || val;
     lineEl.classList.add(res.status === 'ok' ? 'ok' : 'bad');
     feedback(it, res);
   }
@@ -2014,10 +2019,10 @@ function myCardDialog(init, editId) {
     const a = sk.value.trim(), b = uk.value.trim(); if (!a || !b) { toast('Заповни слово й переклад'); (a ? uk : sk).focus(); return false; }
     const d = myCardDup(a); if (d && d.mine && d.id !== editId) { toast('«' + a + '» уже є в «Моїх словах»'); return false; }
     if (editId) { S.mycards[editId] = Object.assign({}, S.mycards[editId], { sk: a, uk: b, ex: ex.value.trim(), ts: Date.now() }); save(); render(); toast('Збережено'); return; }
-    addMyCard(a, b, ex.value.trim()); save(); track('myc', { w: a, uk: b, src: init && init.src || 'cards' }); render(); toast('Додано в «Мої слова»: повтор завтра');
+    addMyCard(a, b, ex.value.trim()); save(); track('myc', { w: a, uk: b, src: init && init.src || 'cards' }); render(); toast('Додано в «Мої слова»: повтор сьогодні ввечері');
   };
   [sk, uk, ex].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (ok() !== false) closeDialog(); } }));
-  dialog(editId ? 'Виправити слово' : 'Додати своє слово', h('div', { class: 'col', style: 'gap:10px' }, sk, uk, ex, warn,
+  dialog(editId ? 'Виправити слово' : 'Додати своє слово', h('div', { class: 'col', style: 'gap:10px' }, sk, diaBar(sk), uk, ex, warn,
     editId ? null : h('p', { class: 'tiny muted', style: 'margin:0' }, 'Слово піде в «Мої слова» й повторюватиметься як інші картки: перший раз — завтра.')),
     [['Скасувати', () => { }, 'ghost'], [editId ? 'Зберегти' : 'Додати', ok]]);
 }
@@ -2474,7 +2479,7 @@ VIEWS.phrases = (main, sub) => {
   /* усі фрази: пошук, озвучка, копіювати, + в картки */
   const copyBtn = sk => h('button', { class: 'iconbtn', 'aria-label': 'Скопіювати: ' + sk, title: 'Скопіювати', onclick: () => copyText(sk, 'Скопійовано') }, icon('copy'));
   const addBtn = x => { const d = myCardDup(x.sk), mine = d && d.mine;
-    return h('button', { class: 'iconbtn' + (mine ? ' on' : ''), 'aria-label': mine ? 'Уже в «Моїх словах»' : 'Додати в картки: ' + x.sk, title: mine ? 'Уже в «Моїх словах»' : '+ в картки', disabled: mine, onclick: e => { addMyCard(x.sk, x.uk, ''); save(); track('myc', { w: x.sk, uk: x.uk, src: 'phrases' }); toast('Додано в «Мої слова»: повтор завтра'); const b = e.currentTarget; b.disabled = true; b.classList.add('on'); b.replaceChildren(icon('check')); } }, icon(mine ? 'check' : 'plus')); };
+    return h('button', { class: 'iconbtn' + (mine ? ' on' : ''), 'aria-label': mine ? 'Уже в «Моїх словах»' : 'Додати в картки: ' + x.sk, title: mine ? 'Уже в «Моїх словах»' : '+ в картки', disabled: mine, onclick: e => { addMyCard(x.sk, x.uk, ''); save(); track('myc', { w: x.sk, uk: x.uk, src: 'phrases' }); toast('Додано в «Мої слова»: повтор сьогодні ввечері'); const b = e.currentTarget; b.disabled = true; b.classList.add('on'); b.replaceChildren(icon('check')); } }, icon(mine ? 'check' : 'plus')); };
   const row = (x, g) => h('div', { class: 'li phr' }, h('div', { class: 'col grow', style: 'gap:1px;min-width:0' }, h('span', { class: 'b', lang: 'sk' }, x.sk, g && phrKnown(phrId(g, x)) ? h('span', { class: 'kn', title: 'Знаєш' }, ' ✓') : null), h('span', { class: 'small muted' }, x.uk), x.n ? h('span', { class: 'tiny muted' }, x.n) : null), h('div', { class: 'row', style: 'gap:2px;flex:none' }, speakBtn(x.sk), copyBtn(x.sk), addBtn(x)));
   const box = h('div', { class: 'stack' });
   const q = h('input', { class: 'txt', type: 'search', placeholder: 'Пошук: квиток, лікар, перепрошую, platiť…', 'aria-label': 'Пошук фраз', autocomplete: 'off' });
