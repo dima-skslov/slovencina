@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.5.2 (04.12.2026)';
+const APP_VERSION = '4.6.0 (05.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -48,6 +48,7 @@ const I = {
   sheet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
   trainer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M4 12h16M4 17h7"/><circle cx="18" cy="7" r="2"/></svg>',
+  num: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l2-2v12M10 8.5a2 2 0 0 1 4 0c0 1.5-4 4-4 7.5h4M17 6h3l-2 4a2.5 2.5 0 1 1-2 4"/></svg>',
   det: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v6h6M5 10l6 6h8"/><circle cx="19" cy="16" r="2"/></svg>',
   redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/></svg>',
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6c3-1 5-1 8 1 3-2 5-2 8-1v12c-3-1-5-1-8 1-3-2-5-2-8-1z"/><path d="M12 7v12"/></svg>',
@@ -310,8 +311,8 @@ function addLessonObj(L, src) {
   if (E.length) { C.errors.push(src + ': ' + E[0]); return false; }
   storeContent(L); return true;
 }
-function storeContent(L) { if (L.track === 'd') { C.dict = C.dict || {}; C.dict[L.id] = L; WIDX = null; GUESS.clear(); return; } if (L.track === 'p') { C.phrases = L; return; } if (L.track === 's') C.banks[L.id] = L; else C.lessons[L.id] = L; WIDX = null; LEMS = null; GUESS.clear(); }
-const validateAny = L => L && L.track === 'd' ? validateDict(L) : L && L.track === 'p' ? validatePhrases(L) : L && L.track === 's' ? validateBank(L) : validateLesson(L);
+function storeContent(L) { if (L.track === 'n') { C.num = L; return; } if (L.track === 'd') { C.dict = C.dict || {}; C.dict[L.id] = L; WIDX = null; GUESS.clear(); return; } if (L.track === 'p') { C.phrases = L; return; } if (L.track === 's') C.banks[L.id] = L; else C.lessons[L.id] = L; WIDX = null; LEMS = null; GUESS.clear(); }
+const validateAny = L => L && L.track === 'n' ? validateNum(L) : L && L.track === 'd' ? validateDict(L) : L && L.track === 'p' ? validatePhrases(L) : L && L.track === 's' ? validateBank(L) : validateLesson(L);
 /** банк речень тренажера: {schema:1, id:'s01', track:'s', num:1..5, title, desc, items:[{id, uk, sk:[…], hint}]} */
 function validateBank(L) {
   const E = [];
@@ -328,7 +329,7 @@ function validateBank(L) {
   return E;
 }
 async function loadContent() {
-  C.lessons = {}; C.banks = {}; C.errors = []; C.phrases = null; C.dict = {};
+  C.lessons = {}; C.banks = {}; C.errors = []; C.phrases = null; C.dict = {}; C.num = null;
   if (CLOUD) {
     const docs = await window.Cloud.loadLessons();
     docs.forEach(d => { try { addLessonObj(JSON.parse(d.json), d.id); } catch (e) { C.errors.push(d.id); } });
@@ -534,7 +535,7 @@ function render() {
 }
 const NAV = [
   ['today', 'Сьогодні', 'home', true], ['lessons', 'Уроки', 'path', true], ['cards', 'Картки', 'cards', true], ['cheats', 'Шпаргалки', 'sheet', true],
-  ['sent', 'Тренажер речень', 'sent'], ['trainer', 'Тренажер форм', 'trainer'], ['phrases', 'Тренажер фраз', 'chat'], ['det', 'Визначник', 'det'], ['mistakes', 'Помилки', 'redo'], ['review', 'Повторення', 'check'], ['reading', 'Читання', 'book'],
+  ['sent', 'Тренажер речень', 'sent'], ['trainer', 'Тренажер форм', 'trainer'], ['phrases', 'Тренажер фраз', 'chat'], ['num', 'Тренажер числівників', 'num'], ['det', 'Визначник', 'det'], ['mistakes', 'Помилки', 'redo'], ['review', 'Повторення', 'check'], ['reading', 'Читання', 'book'],
   ['texts', 'Мої тексти', 'pen'], ['ai', 'ШІ-помічник', 'spark'], ['eslovak', 'e-slovak', 'link'], ['add', 'Додати урок', 'plus'], ['people', 'Учасники', 'users'], ['analytics', 'Аналітика', 'chart'], ['help', 'Довідка', 'help'], ['more', 'Налаштування', 'gear']
 ];
 /** пункти меню з урахуванням ролі: «Додати урок» — редакторам, «Учасники» — адміну (у хмарі) */
@@ -819,6 +820,7 @@ const retryOn = () => !(S.settings && S.settings.retry === false) && !PL.exam;
 function feedback(it, res) {
   const first = !it.answered; it.answered = true;
   if (first && it.phr) phrMark(it.phr, res.status === 'ok');
+  if (first && it.nm) numMark(it.nm, res.status === 'ok');
   if (first) {
     const body = $('#pl-body'), field = body && body.querySelector('#ans, #detans, textarea'), badOpt = body && (body.querySelector('.opt.bad span[lang]') || body.querySelector('.opt.bad'));
     const uv = res.user || (field && field.value) || (badOpt && badOpt.textContent) || '', ua = res.status === 'ok' ? '' : uv;
@@ -1524,7 +1526,7 @@ RENDER.tr = (it, root) => {
   const t = it.task;
   put(root, h('h1', null, t.q || 'Переклади словацькою'), h('div', { class: 'sent' }, t.uk));
   const hw = t.hint ? hintEl({ hint: t.hint }) : null; if (hw) put(root, hw);
-  const inp = sentInput(root, 'Твій переклад');
+  const inp = sentInput(root, t.lab || 'Твій переклад');
   const check = () => { if (hw && hw.reveal) hw.reveal(); sentCheck(it, inp, t.a, v => ownRight(it, v)); };
   return { primary: { label: 'Перевірити', fn: check, disabled: true, keys: 'Enter · перевірити' }, focus: inp, keys: enterKeys(check) };
 };
@@ -2346,6 +2348,246 @@ function validateDict(L) {
   return E.slice(0, 20);
 }
 const phraseCount = L => (L.groups || []).reduce((n, g) => n + g.items.length, 0);
+/* ---------- «Тренажер числівників»: документ lessons/n01 {schema:1, id:'n01', track:'n', num:1, title, w:{…слова й закінчення…}, nouns, pt, gaps, qgaps, traps, rules} ----------
+   Тут лише алгоритм: усі слова (числа, закінчення, іменники, речення, правила) — у документі n01 в базі. */
+function validateNum(L) {
+  const E = [], W = L && L.w;
+  if (!L || L.schema !== 1) E.push('schema має бути 1');
+  if (!L || L.id !== 'n01' || L.num !== 1) E.push('id має бути "n01" (num 1)');
+  if (!L || typeof L.title !== 'string' || !L.title) E.push('немає title');
+  if (!W || !W.card || !W.ord || !W.end || !W.decl || !W.obl) E.push('немає таблиць слів (w.card, w.ord, w.end, w.decl, w.obl)');
+  else { [0, 1, 2, 5, 10, 14, 20, 90, 100, 900, 1000].forEach(n => { if (typeof W.card[n] !== 'string') E.push('w.card: немає числа ' + n); }); ['h', 'l', 's'].forEach(k => { if (!W.end[k] || !W.end[k].m || !W.end[k].f || !W.end[k].n) E.push('w.end.' + k + ': потрібні m, f, n'); }); }
+  if (!Array.isArray(L && L.nouns) || L.nouns.length < 10 || L.nouns.some(x => !x || !x.sk || !x.pl || !x.gpl || !['m', 'f', 'n'].includes(x.g))) E.push('nouns: потрібні sk, pl, gpl, g (m/f/n)');
+  if (!Array.isArray(L && L.gaps) || L.gaps.some(x => !x || !String(x.sk).includes('___') || !Array.isArray(x.a) || !x.a.length)) E.push('gaps: потрібні sk з ___ і a');
+  if (!Array.isArray(L && L.rules)) E.push('немає rules');
+  return E;
+}
+const NUM_MODS = [
+  ['cisla', 'Числа словами', '47 → štyridsaťsedem, на слух, правопис'],
+  ['pocet', 'Число + іменник', 'dve knihy, päť kníh, traja študenti'],
+  ['pady', 'Відмінки числівників', 's dvoma, v troch, od piatich, jednou'],
+  ['rad', 'Порядкові й дати', 'na treťom poschodí, štrnásteho marca'],
+  ['cas', 'Годинник', 'Sú dve hodiny, o piatej, pol ôsmej'],
+  ['ceny', 'Ціни й вік', 'tri eurá päťdesiat centov, dvadsaťjeden rokov'],
+  ['ine', 'Збірні, дробові, кратні', 'dvoje nohavíc, tri štvrtiny, trikrát, veľa študentov']];
+const NUM_RANGES = [[1, '0–20', 0, 20], [2, '21–100', 21, 100], [3, '100–1000', 100, 1000], [4, '1000+', 1000, 99999]];
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const NW = () => C.num.w;
+const fmtNum = n => n >= 10000 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : String(n);
+/** складові числа (для «разом» і варіанта з пробілами) */
+function numParts(n, g) {
+  const W = NW(), c = k => W.card[k];
+  if (n === 0) return [c(0)];
+  const out = [];
+  if (n >= 1000) { const t = Math.floor(n / 1000); if (t === 1) out.push(c(1000)); else out.push(...(t === 2 ? [W.two.f] : numParts(t, 'm')), c(1000)); n %= 1000; if (!n) return out; }
+  if (n >= 100) { out.push(c(Math.floor(n / 100) * 100)); n %= 100; if (!n) return out; }
+  if (n <= 20 || n % 10 === 0) out.push(n === 1 ? (out.length ? c(1) : W.one[g || 'm']) : n === 2 && !out.length ? W.two[g || 'm'] : c(n));
+  else out.push(c(n - n % 10), c(n % 10));
+  return out;
+}
+const numWord = (n, g) => numParts(n, g).join('');
+/** прийнятні варіанти запису числа: разом (головний) і з пробілами; для 1 і 2 — усі роди */
+function numAlts(n) {
+  const W = NW(), set = new Set(), add = p => { set.add(p.join('')); set.add(p.join(' ')); };
+  add(numParts(n, 'm'));
+  if (n === 1) { add([W.one.f]); add([W.one.n]); }
+  if (n === 2) add([W.two.f]);
+  if (n % 10 === 2 && n % 100 !== 12 && n > 20) { const p = numParts(n, 'm'); if (p[p.length - 1] === W.card[2]) { p[p.length - 1] = W.two.f; add(p); } }
+  return [...set];
+}
+/** порядковий: ordForm(5,'f','L') → piatej; 21 → dvadsiaty prvý */
+function ordForm(n, g, c) {
+  const W = NW();
+  if (!W.ord[n] && n > 20 && n < 100 && n % 10) return ordForm(n - n % 10, g, c) + ' ' + ordForm(n % 10, g, c);
+  const [stem, ty] = W.ord[n], e = W.end[ty][g][c];
+  return ((W.soft || {})[stem] && /^o/.test(e) ? W.soft[stem] : stem) + e;
+}
+/** форма основного числівника у відмінку: c = N, G, D, A, L, I; an — чоловіки-особи */
+function cardCase(n, c, an, g) {
+  const W = NW();
+  if (n === 1) { const d = W.decl['1' + (g || 'm')]; return (c === 'A' && an && d.Aan ? d.Aan : d[c]).split(' / '); }
+  if (n <= 4) { const d = W.decl[String(n)]; const k = an && (c === 'N' || c === 'A') ? c + 'an' : c; let v = d[k].split(' / '); if (n === 2 && !an && (c === 'N' || c === 'A')) v = [g === 'm' ? W.two.m : W.two.f]; return v; }
+  const st = W.obl[n]; if (!st) return [numWord(n)];
+  return [{ N: an ? st + 'i' : W.card[n], G: st + 'ich', D: st + 'im', A: an ? st + 'ich' : W.card[n], L: st + 'ich', I: st + 'imi' }[c]];
+}
+/** число + іменник: правильні варіанти (перший — головний) */
+function nounPhrase(n, x) {
+  const W = NW(), v = !!x.v;
+  if (n === 1) return [W.one[x.g] + ' ' + x.sk];
+  if (n <= 4) return [(v ? W.vir[n] : n === 2 ? W.two[x.g] : W.card[n]) + ' ' + x.pl];
+  if (W.obl[n] && v) return [W.card[n] + ' ' + x.gpl, W.obl[n] + 'i ' + x.pl];
+  return [numWord(n) + ' ' + x.gpl];
+}
+function nounWrong(n, x) {
+  const W = NW(), nums = n === 1 ? Object.values(W.one) : n === 2 ? [W.two.m, W.two.f, W.vir[2]] : n <= 4 ? [W.card[n], W.vir[n]] : [numWord(n)].concat(W.obl[n] ? [W.obl[n] + 'i'] : []);
+  const ok = nounPhrase(n, x).map(norm), out = [];
+  nums.forEach(a => [x.sk, x.pl, x.gpl].forEach(b => { const s = a + ' ' + b; if (!ok.includes(norm(s)) && !out.includes(s)) out.push(s); }));
+  return shuffle(out);
+}
+/** час: 1–12 у формі «о котрій» (o jednej, o druhej, o piatej…) */
+const hourL = h => h === 1 ? cardCase(1, 'G', false, 'f')[0] : ordForm(h, 'f', 'L');
+const hourA = h => h === 1 ? cardCase(1, 'A', false, 'f')[0] : h === 2 ? NW().two.f : NW().card[h];
+function fullHour(h) {
+  const W = NW(), w = h === 1 ? W.one.f : h === 2 ? W.two.f : W.card[h], noun = h === 1 ? 'hodina' : h <= 4 ? 'hodiny' : 'hodín', verb = h >= 2 && h <= 4 ? 'Sú' : 'Je';
+  return [verb + ' ' + w + ' ' + noun + '.', verb + ' ' + w + '.', w + ' ' + noun, w];
+}
+/** ціна й вік */
+function eurPhrase(e) { const W = NW(); return e === 1 ? W.one.n + ' euro' : e <= 4 ? (e === 2 ? W.two.n : W.card[e]) + ' eurá' : numWord(e) + ' eur'; }
+function centPhrase(c) { const W = NW(); return c === 1 ? W.one.m + ' cent' : c <= 4 ? W.card[c] + ' centy' : numWord(c) + ' centov'; }
+function agePhrase(y) { const W = NW(); return y === 1 ? W.one.m + ' rok' : y <= 4 ? W.card[y] + ' roky' : numWord(y) + ' rokov'; }
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+/** схожі на слух числа для вправи «Що ти почув?» */
+function numNear(n) {
+  const s = new Set([n]), cand = [];
+  if (n >= 13 && n <= 19) cand.push((n - 10) * 10); if (n >= 30 && n <= 90 && n % 10 === 0) cand.push(n / 10 + 10);
+  const d = String(n); if (d.length === 2 && d[0] !== d[1] && d[1] !== '0') cand.push(+(d[1] + d[0]));
+  cand.push(n + 1, n - 1, n + 10, n - 10, n + 100, n - 100, n + 2);
+  const out = []; for (const c of cand) { if (c >= 0 && !s.has(c)) { s.add(c); out.push(c); } if (out.length >= 3) break; }
+  while (out.length < 3) { const c = n + rnd(3, 30); if (!s.has(c)) { s.add(c); out.push(c); } }
+  return out;
+}
+function numPref() {
+  const p = Object.assign({ mods: NUM_MODS.map(m => m[0]), n: 20, ranges: [1, 2, 3] }, (S.settings && S.settings.num) || {});
+  p.mods = p.mods.filter(m => NUM_MODS.some(x => x[0] === m)); if (!p.mods.length) p.mods = ['cisla'];
+  p.ranges = p.ranges.filter(r => NUM_RANGES.some(x => x[0] === r)); if (!p.ranges.length) p.ranges = [1];
+  return p;
+}
+const numSetPref = o => { S.settings = S.settings || {}; S.settings.num = Object.assign(numPref(), o); save(); };
+/** статистика модуля: останні 30 відповідей рядком «1»/«0» */
+function numMark(mod, ok) { S.numSt = S.numSt || {}; const r = ((S.numSt[mod] || '') + (ok ? '1' : '0')).slice(-30); S.numSt[mod] = r; }
+const numStat = mod => { const r = (S.numSt || {})[mod] || ''; return r.length >= 5 ? { n: r.length, pct: Math.round(100 * r.split('').filter(x => x === '1').length / r.length) } : null; };
+/** одне завдання модуля */
+function numItem(mod, pref) {
+  const N = C.num, W = N.w, name = (NUM_MODS.find(m => m[0] === mod) || [])[1], kick = 'Тренажер числівників · ' + name;
+  const base = (kind, key) => ({ L: null, nm: mod, mkey: 'num:' + mod + ':' + kind + ':' + key });
+  const ch = (q, right, wrong, extra) => { const opts = [right].concat(wrong.filter(w => norm(w) !== norm(right)).slice(0, 3)); const o = shuffle(opts); return Object.assign({ t: 'choice', kick, q, o, a: o.indexOf(right) }, extra); };
+  const inp = (q, sk, a, extra) => Object.assign({ t: 'input', kick, q, sk, a, showHint: true }, extra);
+  const tr = (q, uk, a, extra) => Object.assign({ t: 'tr', kick, q, uk, a, lab: 'Твоя відповідь словацькою' }, extra);
+  if (mod === 'cisla') {
+    const rid = pick(pref.ranges), r = NUM_RANGES.find(x => x[0] === rid) || NUM_RANGES[0], n = rnd(r[2], r[3]);
+    const kind = pick(['w', 'w', 'd', 'l', 't']);
+    if (kind === 'l' && canSay() && n <= 9999) { const near = numNear(n); return Object.assign(base('l', n), { type: 'choice', task: ch('Що ти почув?', String(n), near.map(String), { audio: numWord(n), why: '**' + fmtNum(n) + '** = ' + numWord(n) }) }); }
+    if (kind === 't') { const t = pick(N.traps || []); if (t) return Object.assign(base('t', t.n), { type: 'choice', task: ch('Як правильно написати?', t.o[0], t.o.slice(1), { sk: fmtNum(t.n), why: '**' + fmtNum(t.n) + '** = ' + t.o[0] + '.' }) }); }
+    if (kind === 'd') return Object.assign(base('d', n), { type: 'input', task: inp('Напиши цифрами', numWord(n), [String(n), fmtNum(n)].filter((v, i, a) => a.indexOf(v) === i), { hint: 'цифрами', why: numWord(n) + ' = **' + fmtNum(n) + '**' }) });
+    const alts = numAlts(n);
+    return Object.assign(base('w', n), { type: 'input', task: inp('Напиши словами', fmtNum(n), alts, { hint: 'словами', why: (alts.length > 1 && n > 20 ? 'Складені числа пишемо **разом**: ' : '') + fmtNum(n) + ' = **' + alts[0] + '**' + (n === 1 ? ' (jedna, jedno — для жін. і сер. роду)' : n === 2 ? ' (dve — для жін. і сер. роду)' : '') }) });
+  }
+  if (mod === 'pocet') {
+    const x = pick(N.nouns), ns = [1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 10, 12, 15, 20, 21, 23, 25, 30, 100].filter(k => !(k > 20 && k % 10 === 2));
+    const n = pick(ns), right = nounPhrase(n, x), why = n === 1 ? '1 + однина: **' + right[0] + '**' : n <= 4 ? (x.v ? 'Чоловіки-особи: **' + right[0] + '**' : '2–4 + називний множини: **' + right[0] + '**' + (n === 2 ? (x.g === 'm' ? ' (чол. рід → dva)' : ' (жін. і сер. рід → dve)') : '')) : '5 і більше + родовий множини: **' + right[0] + '**' + (right[1] ? ' (або ' + right[1] + ')' : '');
+    if (Math.random() < 0.55) return Object.assign(base('c', n + ':' + x.sk), { type: 'choice', task: ch('Як правильно?', right[0], nounWrong(n, x), { sk: n + ' + ' + x.sk, uk: x.uk, why }) });
+    return Object.assign(base('i', n + ':' + x.sk), { type: 'input', task: inp('Напиши число й іменник', n + ' + ' + x.sk, right, { hint: n + ' ' + x.sk, uk: x.uk, why }) });
+  }
+  if (mod === 'pady') {
+    const gpi = Math.floor(Math.random() * N.gaps.length), gp = N.gaps[gpi], why = 'Відмінок: **' + gp.c + '**. Правильно: **' + gp.a.join(' / ') + '**.';
+    if (Math.random() < 0.5) {
+      const pool = []; ['N', 'G', 'D', 'A', 'L', 'I'].forEach(c => [false, true].forEach(a => cardCase(gp.n, c, a, gp.g || 'm').forEach(v => { if (!gp.a.includes(v) && !pool.includes(v)) pool.push(v); })));
+      if (pool.length >= 3) return Object.assign(base('c', gpi), { type: 'choice', task: ch('Як правильно?', gp.a[0], shuffle(pool), { sk: gp.sk.replace('___', '___ (' + gp.n + ')'), uk: gp.uk, why }) });
+    }
+    return Object.assign(base('i', gpi), { type: 'input', task: inp('Впиши числівник у потрібній формі', gp.sk, gp.a, { hint: String(gp.n), uk: gp.uk, why }) });
+  }
+  if (mod === 'rad') {
+    const kind = pick(['floor', 'hour', 'date', 'date', 'n21', 'row']);
+    if (kind === 'floor') { const n = rnd(1, 12), a = ordForm(n, 'n', 'L'); return Object.assign(base('f', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Bývam na ___ poschodí.', [a], { hint: n + '.', why: 'na + місцевий: **' + a + '** poschodí (poschodie — сер. рід).' }) }); }
+    if (kind === 'hour') { const n = rnd(1, 8), a = ordForm(n, 'f', 'A'); return Object.assign(base('h', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Teraz mám ___ hodinu.', [a], { hint: n + '.', uk: 'Зараз у мене ' + n + '-й урок.', why: 'hodinu — знахідний жін. роду: **' + a + '** hodinu.' }) }); }
+    if (kind === 'row') { const n = rnd(1, 10), a = ordForm(n, 'm', 'L'); return Object.assign(base('r', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Sedíme v ___ rade.', [a], { hint: n + '.', uk: 'Ми сидимо в ' + n + '-му ряду.', why: 'v + місцевий: **' + a + '** rade (rad — чол. рід).' }) }); }
+    if (kind === 'n21') { const n = pick([21, 22, 23, 24, 25, 31, 32, 45, 51, 99]), right = ordForm(n, 'm', 'N'), t = ordForm(n - n % 10, 'm', 'N'), u = ordForm(n % 10, 'm', 'N');
+      return Object.assign(base('n', n), { type: 'choice', task: ch('Як прочитати порядковий числівник?', right, [numWord(n), t.replace(/y$|ý$/, '') + 'ý ' + numWord(n % 10), numWord(n - n % 10) + u], { sk: n + '.', why: 'Обидві частини порядкові: **' + right + '**.' }) }); }
+    const d = rnd(1, 31), m = rnd(0, 11), mo = W.months[m], a = ordForm(d, 'm', 'G') + ' ' + mo[1];
+    return Object.assign(base('d', d + '.' + (m + 1)), { type: 'input', task: inp('Напиши дату словами', 'Narodil som sa ___ .', [a], { hint: d + '. ' + (m + 1) + '.', uk: 'Я народився ' + d + ' ' + mo[2] + '.', why: 'Дата — у **родовому**: ' + a + '.' }) });
+  }
+  if (mod === 'cas') {
+    const kind = pick(['full', 'at', 'q', 'q']);
+    if (kind === 'full') { const h = rnd(1, 12), a = fullHour(h); return Object.assign(base('f', h), { type: 'tr', task: tr('Koľko je hodín?', h + ':00', a, { why: '1 — je jedna hodina, 2–4 — **sú** … hodiny, 5+ — je … **hodín**. Тут: **' + a[0] + '**' }) }); }
+    if (kind === 'at') { const h24 = rnd(7, 22), h = h24 > 12 ? h24 - 12 : h24, a = [hourL(h)].concat(h24 > 12 ? [ordForm(h24, 'f', 'L')] : []); return Object.assign(base('a', h24), { type: 'input', task: inp('Впиши годину', 'Lekcia začína o ___ .', a, { hint: h24 + ':00', uk: 'Урок починається о ' + h24 + ':00.', why: '«О котрій?» — o + порядковий жін. роду: **o ' + a[0] + '**' + (a[1] ? ' (офіційно: o ' + a[1] + ')' : '') + '.' }) }); }
+    const h = rnd(1, 12), next = h % 12 + 1, m = pick([15, 30, 45]);
+    const a = m === 15 ? 'štvrť na ' + hourA(next) : m === 30 ? 'pol ' + hourL(next) : 'tri štvrte na ' + hourA(next);
+    const wrong = m === 30 ? ['pol ' + hourL(h), 'pol na ' + hourA(next), 'pol ' + hourA(next)] : m === 15 ? ['štvrť na ' + hourA(h), 'štvrť po ' + hourA(h), 'štvrť na ' + hourL(next)] : ['tri štvrte na ' + hourA(h), 'tri štvrte po ' + hourA(h), 'štvrť na ' + hourA(next)];
+    const why = 'Рахуємо до **наступної** години: ' + h + ':' + m + ' = **' + a + '**.';
+    if (Math.random() < 0.5) return Object.assign(base('q', h + ':' + m), { type: 'choice', task: ch('Koľko je hodín?', a, wrong, { sk: h + ':' + m, why }) });
+    return Object.assign(base('qi', h + ':' + m), { type: 'tr', task: tr('Koľko je hodín?', h + ':' + m, [a, 'Je ' + a + '.'], { why }) });
+  }
+  if (mod === 'ceny') {
+    if (Math.random() < 0.5) { const y = rnd(1, 99), a = agePhrase(y); return Object.assign(base('y', y), { type: 'tr', task: tr('Koľko máš rokov?', 'Скажи, що тобі ' + y + ' ' + (y % 10 === 1 && y !== 11 ? 'рік' : [2, 3, 4].includes(y % 10) && ![12, 13, 14].includes(y) ? 'роки' : 'років'), ['Mám ' + a + '.', a], { why: '1 rok, 2–4 roky, 5+ і 21… — **rokov**. Тут: **Mám ' + a + '.**' }) }); }
+    const e = pick([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 21, 25, 30, 50]), c = pick([0, 0, 10, 20, 30, 50, 60, 90, 99]);
+    const a = eurPhrase(e) + (c ? ' ' + centPhrase(c) : ''), lab = e + (c ? ',' + String(c).padStart(2, '0') : '') + ' €';
+    return Object.assign(base('p', e + ':' + c), { type: 'tr', task: tr('Koľko to stojí?', lab, [cap(a) + '.', 'Stojí to ' + a + '.'].concat(c ? [eurPhrase(e) + ' a ' + centPhrase(c), numWord(e, 'n') + ' ' + numWord(c)] : []), { why: 'jedno euro, dve–štyri **eurá**, päť **eur**; cent: dva centy, päť **centov**. Тут: **' + cap(a) + '**' }) });
+  }
+  if (mod === 'ine') {
+    const kind = pick(['coll', 'frac', 'mult', 'q', 'q', 'raz']);
+    if (kind === 'coll') { const x = pick(N.pt), n = rnd(2, 6), cl = W.coll[n][0], right = cl + ' ' + x.gpl, alt = n <= 3 ? [cl + ' ' + x.sk] : [];
+      const wrong = [(n === 2 ? W.two.f : W.card[n]) + ' ' + x.sk, (n === 2 ? W.two.m : W.card[n]) + ' ' + x.gpl].concat(n >= 4 ? [cl + ' ' + x.sk] : [W.coll[n + 2][0] + ' ' + x.gpl]);
+      return Object.assign(base('c', n + ':' + x.sk), { type: 'choice', task: ch('Як правильно?', right, wrong.filter(w => !alt.includes(w)), { sk: n + ' + ' + x.sk, uk: x.uk + ' (лише множина)', why: 'Іменники лише в множині рахуємо збірними: **' + right + '**' + (alt.length ? ' (зрідка: ' + alt[0] + ')' : '') + '.' }) }); }
+    if (kind === 'frac') { const d = pick([2, 3, 4, 5, 8, 10]), u = rnd(1, Math.min(d - 1, 7)), f = W.frac[d], num = u === 1 ? W.one.f : u === 2 ? W.two.f : W.card[u], right = num + ' ' + (u === 1 ? f[0] : u <= 4 ? f[1] : f[2]);
+      return Object.assign(base('d', u + '/' + d), { type: 'input', task: inp('Напиши дріб словами', u + '/' + d, [right].concat(u === 1 && d === 2 ? ['polovica', 'pol'] : []), { hint: 'словами', why: 'Як іменник жін. роду: 1 — ' + f[0] + ', 2–4 — ' + f[1] + ', 5+ — ' + f[2] + '. Тут: **' + right + '**.' }) }); }
+    if (kind === 'mult') { const n = rnd(2, 10), a = W.mult[n]; return Object.assign(base('m', n), { type: 'input', task: inp('Скільки разів? Напиши словом', 'Bol som tam ___ .', a, { hint: n + '×', uk: 'Я був там ' + n + ' рази(-ів).', why: '**' + a[0] + '** (або ' + a[1] + ').' }) }); }
+    if (kind === 'raz') return Object.assign(base('r', 1), { type: 'choice', task: ch('Як сказати «ще раз»?', 'ešte raz', ['ešte krát', 'ešte razy', 'ešte jedenkrát raz'], { why: '«Ще раз» = **ešte raz**. «Ešte krát» — типова помилка українців.' }) });
+    const qi = Math.floor(Math.random() * N.qgaps.length), q = N.qgaps[qi];
+    return Object.assign(base('q', qi), { type: 'input', task: inp('Впиши слово в потрібній формі', q.sk, q.a, { hint: q.w, uk: q.uk, why: q.why + ': **' + q.a[0] + '**.' }) });
+  }
+  return null;
+}
+function numItems(pref) {
+  const out = [], seen = new Set(); let guard = 0;
+  while (out.length < pref.n && guard++ < pref.n * 12) {
+    const mod = pref.mods[(out.length + guard) % pref.mods.length];
+    let it = null; try { it = numItem(mod, pref); } catch (e) { it = null; }
+    if (it && !seen.has(it.mkey)) { seen.add(it.mkey); out.push(it); }
+  }
+  return shuffle(out);
+}
+function startNum(pref, onlyMist) {
+  const items = onlyMist ? shuffle(mistakeItems(m => m.task && /^Тренажер числівників/.test(m.task.kick || ''))).slice(0, 30) : numItems(pref);
+  if (!items.length) { toast(onlyMist ? 'Помилок у числівниках немає' : 'Не вдалося скласти вправи'); return; }
+  track('num', { n: items.length, m: pref.mods.join(',') });
+  startSession({ title: 'Числівники потреновано', label: 'Тренажер числівників', resumeKey: onlyMist ? null : 'misc:Тренажер числівників', parts: [{ items }] });
+}
+/** «Перевір число»: цифри → слова, порядковий, збірний, кратний */
+function numConverter() {
+  const out = h('div', { class: 'col', style: 'gap:6px' }), W = NW();
+  const inp = h('input', { class: 'txt', type: 'text', inputmode: 'numeric', placeholder: 'Наприклад, 2026', maxLength: 7, 'aria-label': 'Число цифрами', style: 'max-width:200px' });
+  const row = (lab, v) => v ? h('div', { class: 'li', style: 'gap:10px' }, h('span', { class: 'tiny muted', style: 'min-width:92px' }, lab), h('b', { class: 'grow', lang: 'sk', style: 'overflow-wrap:anywhere' }, v), canSay() ? speakBtn(v) : null) : null;
+  const upd = () => {
+    const n = parseInt(String(inp.value).replace(/\D/g, ''), 10);
+    if (isNaN(n) || n > 999999) { out.replaceChildren(inp.value ? h('p', { class: 'tiny muted' }, 'Від 0 до 999 999') : ''); return; }
+    out.replaceChildren(row('кількісний', numAlts(n).filter(x => !/ /.test(x) || n < 21).slice(0, n <= 2 ? 3 : 1).join(' / ')),
+      n >= 1 && (W.ord[n] || (n < 100)) ? row('порядковий', ordForm(n, 'm', 'N') + ' · ' + ordForm(n, 'f', 'N') + ' · ' + ordForm(n, 'n', 'N')) : null,
+      W.coll[n] ? row('збірний', W.coll[n].join(' / ')) : null, W.mult[n] ? row('скільки разів', W.mult[n].join(' / ')) : null,
+      n >= 1 && n <= 99 ? row('вік', 'Mám ' + agePhrase(n) + '.') : null);
+  };
+  inp.addEventListener('input', upd);
+  return h('div', { class: 'card', style: 'gap:10px' }, h('h3', null, 'Перевір число'), h('p', { class: 'tiny muted', style: 'margin:0' }, 'Введи число — побачиш, як воно пишеться й читається. Зручно для домашніх завдань.'), inp, out);
+}
+VIEWS.num = main => {
+  const N = C.num;
+  if (!N) {
+    main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Тренажер числівників'),
+      h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, canEdit() || !CLOUD ? 'Тренажер ще не завантажений у базу: «Додати урок» → вибери файл n01.json → «Зберегти».' : 'Тренажер скоро з\'явиться: Діма ще не завантажив вправи.'))));
+    return;
+  }
+  const pref = numPref();
+  const modBtn = ([id, t, d]) => { const on = pref.mods.includes(id), s = numStat(id);
+    return h('label', { class: 'li', style: 'cursor:pointer;gap:10px' }, h('input', { type: 'checkbox', checked: on, style: 'width:20px;height:20px;accent-color:var(--green);flex:none', onchange: e => { const m = e.target.checked ? pref.mods.concat(id) : pref.mods.filter(x => x !== id); if (!m.length) { toast('Залиш хоча б одну тему'); e.target.checked = true; return; } numSetPref({ mods: m }); render(); } }),
+      h('div', { class: 'col grow', style: 'gap:0;min-width:0' }, h('span', { class: 'b' }, t), h('span', { class: 'tiny muted', lang: 'sk' }, d)),
+      s ? h('span', { class: 'tiny b', style: 'color:' + (s.pct >= 80 ? 'var(--green-t)' : s.pct >= 60 ? 'var(--muted)' : 'var(--orange-t)'), title: 'Правильно з останніх ' + s.n }, s.pct + '%') : null); };
+  const rBtn = ([id, t]) => { const on = pref.ranges.includes(id); return h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: () => { const r = on ? pref.ranges.filter(x => x !== id) : pref.ranges.concat(id); if (!r.length) { toast('Залиш хоча б один діапазон'); return; } numSetPref({ ranges: r }); render(); } }, t); };
+  const nBtn = n => h('button', { class: 'chip' + (pref.n === n ? ' on' : ''), 'aria-pressed': pref.n === n ? 'true' : 'false', onclick: () => { numSetPref({ n }); render(); } }, n + ' завдань');
+  const mist = Object.entries(S.mistakes).filter(([k, m]) => /^num:/.test(k) && m && m.task && (mOpen(m) || mRecheck(m))).length;
+  const start = h('div', { class: 'card raised', style: 'gap:12px' },
+    h('h2', null, 'Потренуватися'),
+    h('div', { class: 'list' }, NUM_MODS.map(modBtn)),
+    pref.mods.includes('cisla') ? h('div', { class: 'col', style: 'gap:6px' }, h('span', { class: 'tiny b muted' }, 'Числа словами — діапазон'), h('div', { class: 'row wrap', style: 'gap:6px' }, NUM_RANGES.map(rBtn))) : null,
+    h('div', { class: 'row wrap', style: 'gap:6px' }, [10, 20, 30].map(nBtn)),
+    h('button', { class: 'btn wide', onclick: () => startNum(numPref()) }, 'Почати'),
+    mist ? h('button', { class: 'btn ghost wide', onclick: () => startNum(numPref(), true) }, 'Повторити помилки в числівниках (' + mist + ')') : null,
+    h('p', { class: 'tiny muted', style: 'margin:0' }, 'Завдання щоразу нові: числа, дати й ціни складаються випадково. Відсоток біля теми — правильні з останніх 30 відповідей.'));
+  const rules = h('div', { class: 'col', style: 'gap:8px' }, h('h2', null, 'Правила'), (N.rules || []).map(r => h('details', { class: 'hsec' }, h('summary', null, h('span', { class: 'grow' }, r.t)), h('div', { class: 'hbody' }, renderBlocks(r.blocks)))));
+  main.append(h('div', { class: 'stack', style: 'max-width:820px' }, h('h1', null, 'Тренажер числівників'),
+    h('p', { class: 'muted' }, 'Усе про числа: як їх писати й чути, з якими формами іменників вони стоять, як змінюються за відмінками, годинник, дати, ціни, вік.'),
+    start, numConverter(), rules));
+};
+
 /* ---------- «Тренажер фраз» ----------
    S.phr[id] = { k: правильних поспіль, ok, bad, last: дата, ts } — «знаю», коли k ≥ 2.
    Налаштування: S.settings.phr = { topics: [id груп], types: [типи вправ], n }. */
@@ -3615,7 +3857,7 @@ function helpSections() {
       '**«Повторення»** — 15 коротких контрольних, кожна по 2–4 уроках. Перевіряють, чи тема лишилася в голові через тижні.',
       ['ul', 'Повторення **відкривається**, коли курс уже пройшов його уроки (наприклад, курс на уроці 10 — відкриті повторення 1–4, а повторення 5 до уроків 9–10 відкриється, коли курс перейде на 11-й), **або** коли ти сам пройшов на платформі всі звичайні дні граматичних уроків блоку (дні «Повторення 1/2» не потрібні). На закритій картці видно, скільки днів лишилося.', '**Режим контрольної:** без шпаргалки й підказок, помилки не повторюються в кінці. Пояснення ШІ — після відповіді.', RV_PASS + '% і більше — повторення **зараховано** ✓. Можна перепроходити скільки завгодно, завдання щоразу трохи інші.', 'Наприкінці — результат **по темах**. Якщо тема слабка (менше ' + RV_WEAK + '%), кнопка «Перепройти» відкриє саме той день уроку, де її розбирали.', 'Помилки з повторення, як і завжди, потрапляють у «Помилки».', 'Коли відкривається нове повторення або є слабка тема, на **«Сьогодні»** з\'являється маленька картка. «Пізніше» її ховає (слабку тему — на 3 дні).']] },
     { id: 'tools', t: 'Тренажери й інші розділи', b: [
-      ['ul', '**Тренажер форм** — відмінки іменників і дієслова в теперішньому, минулому й майбутньому часі. Можна вибрати, які відмінки, число й часи тренувати. Бере лише слова з уроків, які вже пройшов курс або ти.', '**Тренажер речень** — переклад українських речень словацькою, 5 рівнів складності по 100 речень. Спершу дає ті, які ти ще не розв\'язав.', '**Визначник** — покроково: рід, істота чи ні, взор, відмінок, і лише потім форма слова. Допомагає зрозуміти, чому закінчення саме таке.', '**Читання** — тексти уроків абзацами: переклад за кнопкою, слово за дотиком.', '**Мої тексти** — твої домашні розповіді після перевірки (бачиш лише ти). Перечитуй їх перед заняттям.', '**Тренажер фраз** — понад 250 готових фраз за темами (заняття, магазин, транспорт, житло, лікар, офіційні справи…). Вибери теми й вправи: «Що це означає?», «Як сказати?», «Послухай», «Склади фразу», «Пропущене слово», «Переклади сам», «З\'єднай пари». Фраза «знайома» після 2 правильних відповідей поспіль; помилки йдуть у «Помилки». Нижче — усі фрази з пошуком, озвучкою й плюсом «в «Мої слова»».', '**Шпаргалки** — правила всіх уроків на одному екрані.', isAdmin() ? '**e-slovak** — посилання на блоки, які задала викладачка (цей розділ бачиш лише ти).' : null]] },
+      ['ul', '**Тренажер форм** — відмінки іменників і дієслова в теперішньому, минулому й майбутньому часі. Можна вибрати, які відмінки, число й часи тренувати. Бере лише слова з уроків, які вже пройшов курс або ти.', '**Тренажер речень** — переклад українських речень словацькою, 5 рівнів складності по 100 речень. Спершу дає ті, які ти ще не розв\'язав.', '**Визначник** — покроково: рід, істота чи ні, взор, відмінок, і лише потім форма слова. Допомагає зрозуміти, чому закінчення саме таке.', '**Читання** — тексти уроків абзацами: переклад за кнопкою, слово за дотиком.', '**Мої тексти** — твої домашні розповіді після перевірки (бачиш лише ти). Перечитуй їх перед заняттям.', '**Тренажер числівників** — числа словами й на слух, число + іменник (dve knihy, päť kníh, traja študenti), відмінки (s dvoma, v troch), порядкові й дати, годинник (pol ôsmej), ціни, вік, збірні, дробові й кратні. Завдання щоразу нові. Унизу — правила й «Перевір число».', '**Тренажер фраз** — понад 250 готових фраз за темами (заняття, магазин, транспорт, житло, лікар, офіційні справи…). Вибери теми й вправи: «Що це означає?», «Як сказати?», «Послухай», «Склади фразу», «Пропущене слово», «Переклади сам», «З\'єднай пари». Фраза «знайома» після 2 правильних відповідей поспіль; помилки йдуть у «Помилки». Нижче — усі фрази з пошуком, озвучкою й плюсом «в «Мої слова»».', '**Шпаргалки** — правила всіх уроків на одному екрані.', isAdmin() ? '**e-slovak** — посилання на блоки, які задала викладачка (цей розділ бачиш лише ти).' : null]] },
     course ? { id: 'classes', t: 'Заняття й розминка', b: [
       'Розклад курсу: **граматика — у вівторок, лексика — у середу, о 17:00**. Найближче заняття — у картці на головній.',
       'Приблизно за добу до заняття в картці з\'являється **«Розминка»** (~5 хв): вправи уроку, твої помилки, кілька слів і фраза вголос.',
@@ -3716,7 +3958,7 @@ VIEWS.help = (main, open) => {
 };
 
 /* ---------- сторінка «Аналітика» (лише адмін) ---------- */
-const AN_ROUTES = { review: 'Повторення', ai: 'ШІ-помічник', today: 'Сьогодні', lessons: 'Уроки', lesson: 'Урок', cards: 'Картки', cheats: 'Шпаргалки', cheat: 'Шпаргалка', sent: 'Тренажер речень', trainer: 'Тренажер форм', det: 'Визначник', mistakes: 'Помилки', reading: 'Читання', read: 'Текст уроку', texts: 'Мої тексти', text: 'Мій текст', phrases: 'Фрази', eslovak: 'e-slovak', help: 'Довідка', add: 'Додати урок', howto: 'Як додати урок', people: 'Учасники', analytics: 'Аналітика', more: 'Ще', 'сесія': 'У сесії' };
+const AN_ROUTES = { review: 'Повторення', ai: 'ШІ-помічник', today: 'Сьогодні', lessons: 'Уроки', lesson: 'Урок', cards: 'Картки', cheats: 'Шпаргалки', cheat: 'Шпаргалка', sent: 'Тренажер речень', num: 'Тренажер числівників', trainer: 'Тренажер форм', det: 'Визначник', mistakes: 'Помилки', reading: 'Читання', read: 'Текст уроку', texts: 'Мої тексти', text: 'Мій текст', phrases: 'Фрази', eslovak: 'e-slovak', help: 'Довідка', add: 'Додати урок', howto: 'Як додати урок', people: 'Учасники', analytics: 'Аналітика', more: 'Ще', 'сесія': 'У сесії' };
 const AN_EV = { tap: 'Переклад слова по дотику', myc: '«+ в картки»', fxg: '«Виправити» переклад', own: '«Мій варіант теж правильний»', hint: 'Відкрив підказку до відповіді', cheat: 'Відкрив шпаргалку', fl: 'Картки (відповідей)' };
 const anDayL = ds => { const dt = new Date(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)); return UA_DAYS[dt.getDay()] + ' ' + dt.getDate() + '.' + ds.slice(5, 7); };
 const AN_TYPES = { choice: 'Вибір варіанта', input: 'Вписати слово', build: 'Скласти речення', tr: 'Переклад', dict: 'Диктант', match: 'Пари слів', det: 'Визначник', speak: 'Прочитай уголос', flash: 'Картки', learn: 'Нові слова', read: 'Питання до тексту' };
@@ -3742,6 +3984,7 @@ function anLogLine(x) {
     case 'upd': return x.a === 'done' ? 'Оновився до версії ' + (x.to || '?') : x.a === 'apply' ? 'Натиснув «Оновити»' : null;
     case 'tts': return 'Словацька озвучка: ' + (x.ok ? 'є' + (x.vn ? ' (' + x.vn + ')' : '') : 'немає на пристрої');
     case 'phr': return 'Тренажер фраз: ' + (x.n || 0) + ' завдань';
+    case 'num': return 'Тренажер числівників: ' + (x.n || 0) + ' завдань';
     case 'cheat': return 'Відкрив шпаргалку'; case 'hint': return 'Відкрив підказку';
     case 'vis': return x.s === 'hidden' ? 'Згорнув / перейшов на іншу вкладку' : 'Повернувся на вкладку';
     default: return null;
@@ -4064,7 +4307,7 @@ VIEWS.add = main => {
     Promise.all(fs.map(f => f.text().then(txt => { try { const L = parseLessonText(txt).lesson; const E = validateAny(L); return { name: f.name, L, E }; } catch (e) { return { name: f.name, E: ['не JSON'] }; } }))).then(list => {
       const ok = list.filter(x => !x.E.length);
       out.replaceChildren(h('div', { class: 'card' }, h('h3', null, 'Файлів: ' + list.length + ' · готові: ' + ok.length),
-        h('ul', { class: 'small', style: 'margin:0;padding-left:20px;line-height:1.6' }, list.map(x => h('li', null, x.L && x.L.id ? (x.L.track === 'd' ? 'Словник · ' + Object.keys(x.L.words || {}).length + ' слів' : x.L.track === 'p' ? 'Фрази · ' + phraseCount(x.L) + ' фраз' : x.L.track === 's' ? 'Тренажер речень · ' + x.L.title + ' (' + (x.L.items || []).length + ' речень)' : (x.L.track === 'g' ? 'Граматика ' : 'Лексика ') + x.L.num + ' · ' + x.L.title) : x.name, x.E.length ? h('span', { style: 'color:var(--orange-t)' }, ' — ' + x.E.slice(0, 2).join('; ')) : (C.lessons[x.L.id] ? ' (замінить наявний)' : ' (новий)')))),
+        h('ul', { class: 'small', style: 'margin:0;padding-left:20px;line-height:1.6' }, list.map(x => h('li', null, x.L && x.L.id ? (x.L.track === 'd' ? 'Словник · ' + Object.keys(x.L.words || {}).length + ' слів' : x.L.track === 'p' ? 'Фрази · ' + phraseCount(x.L) + ' фраз' : x.L.track === 'n' ? 'Тренажер числівників' : x.L.track === 's' ? 'Тренажер речень · ' + x.L.title + ' (' + (x.L.items || []).length + ' речень)' : (x.L.track === 'g' ? 'Граматика ' : 'Лексика ') + x.L.num + ' · ' + x.L.title) : x.name, x.E.length ? h('span', { style: 'color:var(--orange-t)' }, ' — ' + x.E.slice(0, 2).join('; ')) : (C.lessons[x.L.id] ? ' (замінить наявний)' : ' (новий)')))),
         ok.length ? h('button', { class: 'btn wide', onclick: async e => { e.target.disabled = true; let n = 0; for (const x of ok) { try { await saveLessonEverywhere(x.L); n++; e.target.textContent = 'Збережено ' + n + ' з ' + ok.length; } catch (err) { toast(x.L.id + ': ' + (err.code || err.message)); } } toast('Збережено уроків: ' + n); go('lessons'); } }, 'Зберегти всі (' + ok.length + ')') : null));
     });
   });
@@ -4081,6 +4324,15 @@ VIEWS.add = main => {
         h('ul', { class: 'small', style: 'margin:0;padding-left:20px;line-height:1.6' }, Object.entries(L.words).slice(0, 6).map(([k, v]) => h('li', null, h('b', { lang: 'sk' }, k), ' — ' + v))),
         (C.dict || {})[L.id] ? h('div', { class: 'note' }, 'Словник ' + L.id + ' уже є. Збереження замінить його.') : null,
         h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Словник збережено: без перекладу лишилось ' + missingWords().size); go('more'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти словник')));
+      return;
+    }
+    if (L && L.track === 'n') {
+      const EN = validateNum(L);
+      if (EN.length) { out.replaceChildren(h('div', { class: 'note' }, h('b', null, 'Помилки у файлі тренажера числівників:'), h('ul', { class: 'small' }, EN.slice(0, 8).map(x => h('li', null, x))))); return; }
+      out.replaceChildren(h('div', { class: 'card raised' }, h('span', { class: 'kicker' }, 'Тренажер числівників · попередній перегляд'), h('h2', null, L.title),
+        h('p', { class: 'small' }, 'Іменників: ' + L.nouns.length + ' · речень з числівниками: ' + L.gaps.length + ' · правил: ' + L.rules.length),
+        C.num ? h('div', { class: 'note' }, 'Тренажер уже є. Збереження замінить вправи. Твій прогрес залишиться.') : null,
+        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Тренажер числівників збережено'); go('num'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти')));
       return;
     }
     if (L && L.track === 'p') {
