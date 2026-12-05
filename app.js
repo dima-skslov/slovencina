@@ -35,7 +35,7 @@ const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
 const DAILY_CARDS = 15; // карток у сесії на сьогодні
-const APP_VERSION = '4.6.0 (05.12.2026)';
+const APP_VERSION = '4.6.1 (05.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -1154,6 +1154,14 @@ const RENDER = {};
 function put(el, ...kids) { kids.flat(Infinity).forEach(c => { if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c))); }); return el; }
 /** підказка (слово словацькою + переклад) відкривається лише на запит */
 function hintEl(t) {
+  if (t.rh && !t.showHint) { /* тренажер числівників: підказка — правило, а не переклад */
+    if (PL.exam) return null;
+    const body = h('div', { class: 'hint', hidden: true }, 'Підказка: ', rich(t.rh));
+    const btn = h('button', { class: 'link', style: 'align-self:flex-start', onclick: () => wrap.reveal(true) }, 'Підказка');
+    const wrap = h('div', { class: 'col', style: 'gap:4px' }, btn, body);
+    wrap.reveal = byUser => { body.hidden = false; if (btn.isConnected) btn.remove(); if (byUser === true && PL.cur && !PL.cur.answered) { PL.cur._hint = 1; track('hint', { k: PL.cur.mkey || '' }); } };
+    return wrap;
+  }
   if (!(t.hint || t.uk)) return null;
   if (PL.exam && !t.showHint) return null; /* контрольна «Повторення»: без підказок */
   const body = h('div', { class: 'hint', hidden: !t.showHint }, t.hint ? h('span', null, 'Підказка: ', h('b', { lang: 'sk' }, t.hint), t.uk ? ' · ' : '') : null, t.uk ? '«' + t.uk + '»' : null);
@@ -2461,51 +2469,54 @@ const numStat = mod => { const r = (S.numSt || {})[mod] || ''; return r.length >
 function numItem(mod, pref) {
   const N = C.num, W = N.w, name = (NUM_MODS.find(m => m[0] === mod) || [])[1], kick = 'Тренажер числівників · ' + name;
   const base = (kind, key) => ({ L: null, nm: mod, mkey: 'num:' + mod + ':' + kind + ':' + key });
-  const ch = (q, right, wrong, extra) => { const opts = [right].concat(wrong.filter(w => norm(w) !== norm(right)).slice(0, 3)); const o = shuffle(opts); return Object.assign({ t: 'choice', kick, q, o, a: o.indexOf(right) }, extra); };
-  const inp = (q, sk, a, extra) => Object.assign({ t: 'input', kick, q, sk, a, showHint: true }, extra);
+  /* без перекладу слова: його й так видно, якщо натиснути на слово; підказка — правило (rh) */
+  const ch = (q, right, wrong, extra) => { const opts = [right].concat(wrong.filter(w => norm(w) !== norm(right)).slice(0, 3)); const o = shuffle(opts); const t = Object.assign({ t: 'choice', kick, q, o, a: o.indexOf(right) }, extra); delete t.uk; return t; };
+  const inp = (q, sk, a, extra) => { const t = Object.assign({ t: 'input', kick, q, sk, a, showHint: true }, extra); delete t.uk; return t; };
+  const CASE = { N: 'називний (хто? що?)', G: 'родовий (кого? чого?)', D: 'давальний (кому? чому?)', A: 'знахідний (кого? що?)', L: 'місцевий (о кому? о чому?)', I: 'орудний (з ким? з чим?)' };
+  const RH_POCET = '1 → однина · 2, 3, 4 → називний множини · 5 і більше, а також 21, 25… → **родовий множини**. **dva** — чол. рід, **dve** — жін. і сер. Чоловіки-особи: **dvaja, traja, štyria**, від 5 — piati або päť + род. мн.';
   const tr = (q, uk, a, extra) => Object.assign({ t: 'tr', kick, q, uk, a, lab: 'Твоя відповідь словацькою' }, extra);
   if (mod === 'cisla') {
     const rid = pick(pref.ranges), r = NUM_RANGES.find(x => x[0] === rid) || NUM_RANGES[0], n = rnd(r[2], r[3]);
     const kind = pick(['w', 'w', 'd', 'l', 't']);
     if (kind === 'l' && canSay() && n <= 9999) { const near = numNear(n); return Object.assign(base('l', n), { type: 'choice', task: ch('Що ти почув?', String(n), near.map(String), { audio: numWord(n), why: '**' + fmtNum(n) + '** = ' + numWord(n) }) }); }
     if (kind === 't') { const t = pick(N.traps || []); if (t) return Object.assign(base('t', t.n), { type: 'choice', task: ch('Як правильно написати?', t.o[0], t.o.slice(1), { sk: fmtNum(t.n), why: '**' + fmtNum(t.n) + '** = ' + t.o[0] + '.' }) }); }
-    if (kind === 'd') return Object.assign(base('d', n), { type: 'input', task: inp('Напиши цифрами', numWord(n), [String(n), fmtNum(n)].filter((v, i, a) => a.indexOf(v) === i), { hint: 'цифрами', why: numWord(n) + ' = **' + fmtNum(n) + '**' }) });
+    if (kind === 'd') return Object.assign(base('d', n), { type: 'input', task: inp('Напиши цифрами', numWord(n), [String(n), fmtNum(n)].filter((v, i, a) => a.indexOf(v) === i), { why: numWord(n) + ' = **' + fmtNum(n) + '**' }) });
     const alts = numAlts(n);
-    return Object.assign(base('w', n), { type: 'input', task: inp('Напиши словами', fmtNum(n), alts, { hint: 'словами', why: (alts.length > 1 && n > 20 ? 'Складені числа пишемо **разом**: ' : '') + fmtNum(n) + ' = **' + alts[0] + '**' + (n === 1 ? ' (jedna, jedno — для жін. і сер. роду)' : n === 2 ? ' (dve — для жін. і сер. роду)' : '') }) });
+    return Object.assign(base('w', n), { type: 'input', task: inp('Напиши словами', fmtNum(n), alts, { why: (alts.length > 1 && n > 20 ? 'Складені числа пишемо **разом**: ' : '') + fmtNum(n) + ' = **' + alts[0] + '**' + (n === 1 ? ' (jedna, jedno — для жін. і сер. роду)' : n === 2 ? ' (dve — для жін. і сер. роду)' : '') }) });
   }
   if (mod === 'pocet') {
     const x = pick(N.nouns), ns = [1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 10, 12, 15, 20, 21, 23, 25, 30, 100].filter(k => !(k > 20 && k % 10 === 2));
     const n = pick(ns), right = nounPhrase(n, x), why = n === 1 ? '1 + однина: **' + right[0] + '**' : n <= 4 ? (x.v ? 'Чоловіки-особи: **' + right[0] + '**' : '2–4 + називний множини: **' + right[0] + '**' + (n === 2 ? (x.g === 'm' ? ' (чол. рід → dva)' : ' (жін. і сер. рід → dve)') : '')) : '5 і більше + родовий множини: **' + right[0] + '**' + (right[1] ? ' (або ' + right[1] + ')' : '');
-    if (Math.random() < 0.55) return Object.assign(base('c', n + ':' + x.sk), { type: 'choice', task: ch('Як правильно?', right[0], nounWrong(n, x), { sk: n + ' + ' + x.sk, uk: x.uk, why }) });
-    return Object.assign(base('i', n + ':' + x.sk), { type: 'input', task: inp('Напиши число й іменник', n + ' + ' + x.sk, right, { hint: n + ' ' + x.sk, uk: x.uk, why }) });
+    if (Math.random() < 0.55) return Object.assign(base('c', n + ':' + x.sk), { type: 'choice', task: ch('Як правильно?', right[0], nounWrong(n, x), { sk: n + ' + ' + x.sk, rh: RH_POCET, why }) });
+    return Object.assign(base('i', n + ':' + x.sk), { type: 'input', task: inp('Напиши число й іменник', n + ' + ' + x.sk, right, { hint: n + ' ' + x.sk, why }) });
   }
   if (mod === 'pady') {
     const gpi = Math.floor(Math.random() * N.gaps.length), gp = N.gaps[gpi], why = 'Відмінок: **' + gp.c + '**. Правильно: **' + gp.a.join(' / ') + '**.';
     if (Math.random() < 0.5) {
       const pool = []; ['N', 'G', 'D', 'A', 'L', 'I'].forEach(c => [false, true].forEach(a => cardCase(gp.n, c, a, gp.g || 'm').forEach(v => { if (!gp.a.includes(v) && !pool.includes(v)) pool.push(v); })));
-      if (pool.length >= 3) return Object.assign(base('c', gpi), { type: 'choice', task: ch('Як правильно?', gp.a[0], shuffle(pool), { sk: gp.sk.replace('___', '___ (' + gp.n + ')'), uk: gp.uk, why }) });
+      if (pool.length >= 3) return Object.assign(base('c', gpi), { type: 'choice', task: ch('Як правильно?', gp.a[0], shuffle(pool), { sk: gp.sk.replace('___', '___ (' + gp.n + ')'), rh: 'Відмінок: **' + CASE[gp.c] + '**' + (gp.an ? ', ще й чоловіки-особи' : '') + '.', why }) });
     }
-    return Object.assign(base('i', gpi), { type: 'input', task: inp('Впиши числівник у потрібній формі', gp.sk, gp.a, { hint: String(gp.n), uk: gp.uk, why }) });
+    return Object.assign(base('i', gpi), { type: 'input', task: inp('Впиши числівник у потрібній формі', gp.sk, gp.a, { hint: gp.n + ' · ' + CASE[gp.c] + (gp.an ? ' · чоловіки-особи' : ''), why }) });
   }
   if (mod === 'rad') {
     const kind = pick(['floor', 'hour', 'date', 'date', 'n21', 'row']);
-    if (kind === 'floor') { const n = rnd(1, 12), a = ordForm(n, 'n', 'L'); return Object.assign(base('f', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Bývam na ___ poschodí.', [a], { hint: n + '.', why: 'na + місцевий: **' + a + '** poschodí (poschodie — сер. рід).' }) }); }
-    if (kind === 'hour') { const n = rnd(1, 8), a = ordForm(n, 'f', 'A'); return Object.assign(base('h', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Teraz mám ___ hodinu.', [a], { hint: n + '.', uk: 'Зараз у мене ' + n + '-й урок.', why: 'hodinu — знахідний жін. роду: **' + a + '** hodinu.' }) }); }
-    if (kind === 'row') { const n = rnd(1, 10), a = ordForm(n, 'm', 'L'); return Object.assign(base('r', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Sedíme v ___ rade.', [a], { hint: n + '.', uk: 'Ми сидимо в ' + n + '-му ряду.', why: 'v + місцевий: **' + a + '** rade (rad — чол. рід).' }) }); }
+    if (kind === 'floor') { const n = rnd(1, 12), a = ordForm(n, 'n', 'L'); return Object.assign(base('f', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Bývam na ___ poschodí.', [a], { hint: n + '. · ' + CASE.L, why: 'na + місцевий: **' + a + '** poschodí (poschodie — сер. рід).' }) }); }
+    if (kind === 'hour') { const n = rnd(1, 8), a = ordForm(n, 'f', 'A'); return Object.assign(base('h', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Teraz mám ___ hodinu.', [a], { hint: n + '. · ' + CASE.A, why: 'hodinu — знахідний жін. роду: **' + a + '** hodinu.' }) }); }
+    if (kind === 'row') { const n = rnd(1, 10), a = ordForm(n, 'm', 'L'); return Object.assign(base('r', n), { type: 'input', task: inp('Впиши порядковий числівник', 'Sedíme v ___ rade.', [a], { hint: n + '. · ' + CASE.L, why: 'v + місцевий: **' + a + '** rade (rad — чол. рід).' }) }); }
     if (kind === 'n21') { const n = pick([21, 22, 23, 24, 25, 31, 32, 45, 51, 99]), right = ordForm(n, 'm', 'N'), t = ordForm(n - n % 10, 'm', 'N'), u = ordForm(n % 10, 'm', 'N');
-      return Object.assign(base('n', n), { type: 'choice', task: ch('Як прочитати порядковий числівник?', right, [numWord(n), t.replace(/y$|ý$/, '') + 'ý ' + numWord(n % 10), numWord(n - n % 10) + u], { sk: n + '.', why: 'Обидві частини порядкові: **' + right + '**.' }) }); }
+      return Object.assign(base('n', n), { type: 'choice', task: ch('Як прочитати порядковий числівник?', right, [numWord(n), t.replace(/y$|ý$/, '') + 'ý ' + numWord(n % 10), numWord(n - n % 10) + u], { sk: n + '.', rh: 'Складений порядковий: пишемо окремо, і **кожна** частина — порядкова.', why: 'Обидві частини порядкові: **' + right + '**.' }) }); }
     const d = rnd(1, 31), m = rnd(0, 11), mo = W.months[m], a = ordForm(d, 'm', 'G') + ' ' + mo[1];
-    return Object.assign(base('d', d + '.' + (m + 1)), { type: 'input', task: inp('Напиши дату словами', 'Narodil som sa ___ .', [a], { hint: d + '. ' + (m + 1) + '.', uk: 'Я народився ' + d + ' ' + mo[2] + '.', why: 'Дата — у **родовому**: ' + a + '.' }) });
+    return Object.assign(base('d', d + '.' + (m + 1)), { type: 'input', task: inp('Напиши дату словами', 'Narodil som sa ___ .', [a], { hint: d + '. ' + (m + 1) + '. · дата — ' + CASE.G, why: 'Дата — у **родовому**: ' + a + '.' }) });
   }
   if (mod === 'cas') {
     const kind = pick(['full', 'at', 'q', 'q']);
     if (kind === 'full') { const h = rnd(1, 12), a = fullHour(h); return Object.assign(base('f', h), { type: 'tr', task: tr('Koľko je hodín?', h + ':00', a, { why: '1 — je jedna hodina, 2–4 — **sú** … hodiny, 5+ — je … **hodín**. Тут: **' + a[0] + '**' }) }); }
-    if (kind === 'at') { const h24 = rnd(7, 22), h = h24 > 12 ? h24 - 12 : h24, a = [hourL(h)].concat(h24 > 12 ? [ordForm(h24, 'f', 'L')] : []); return Object.assign(base('a', h24), { type: 'input', task: inp('Впиши годину', 'Lekcia začína o ___ .', a, { hint: h24 + ':00', uk: 'Урок починається о ' + h24 + ':00.', why: '«О котрій?» — o + порядковий жін. роду: **o ' + a[0] + '**' + (a[1] ? ' (офіційно: o ' + a[1] + ')' : '') + '.' }) }); }
+    if (kind === 'at') { const h24 = rnd(7, 22), h = h24 > 12 ? h24 - 12 : h24, a = [hourL(h)].concat(h24 > 12 ? [ordForm(h24, 'f', 'L')] : []); return Object.assign(base('a', h24), { type: 'input', task: inp('Впиши годину', 'Lekcia začína o ___ .', a, { hint: h24 + ':00', why: '«О котрій?» — o + порядковий жін. роду: **o ' + a[0] + '**' + (a[1] ? ' (офіційно: o ' + a[1] + ')' : '') + '.' }) }); }
     const h = rnd(1, 12), next = h % 12 + 1, m = pick([15, 30, 45]);
     const a = m === 15 ? 'štvrť na ' + hourA(next) : m === 30 ? 'pol ' + hourL(next) : 'tri štvrte na ' + hourA(next);
     const wrong = m === 30 ? ['pol ' + hourL(h), 'pol na ' + hourA(next), 'pol ' + hourA(next)] : m === 15 ? ['štvrť na ' + hourA(h), 'štvrť po ' + hourA(h), 'štvrť na ' + hourL(next)] : ['tri štvrte na ' + hourA(h), 'tri štvrte po ' + hourA(h), 'štvrť na ' + hourA(next)];
     const why = 'Рахуємо до **наступної** години: ' + h + ':' + m + ' = **' + a + '**.';
-    if (Math.random() < 0.5) return Object.assign(base('q', h + ':' + m), { type: 'choice', task: ch('Koľko je hodín?', a, wrong, { sk: h + ':' + m, why }) });
+    if (Math.random() < 0.5) return Object.assign(base('q', h + ':' + m), { type: 'choice', task: ch('Koľko je hodín?', a, wrong, { sk: h + ':' + m, rh: ':15 — štvrť na…, :30 — pol…, :45 — tri štvrte na… Рахуємо до **наступної** години.', why }) });
     return Object.assign(base('qi', h + ':' + m), { type: 'tr', task: tr('Koľko je hodín?', h + ':' + m, [a, 'Je ' + a + '.'], { why }) });
   }
   if (mod === 'ceny') {
@@ -2518,13 +2529,13 @@ function numItem(mod, pref) {
     const kind = pick(['coll', 'frac', 'mult', 'q', 'q', 'raz']);
     if (kind === 'coll') { const x = pick(N.pt), n = rnd(2, 6), cl = W.coll[n][0], right = cl + ' ' + x.gpl, alt = n <= 3 ? [cl + ' ' + x.sk] : [];
       const wrong = [(n === 2 ? W.two.f : W.card[n]) + ' ' + x.sk, (n === 2 ? W.two.m : W.card[n]) + ' ' + x.gpl].concat(n >= 4 ? [cl + ' ' + x.sk] : [W.coll[n + 2][0] + ' ' + x.gpl]);
-      return Object.assign(base('c', n + ':' + x.sk), { type: 'choice', task: ch('Як правильно?', right, wrong.filter(w => !alt.includes(w)), { sk: n + ' + ' + x.sk, uk: x.uk + ' (лише множина)', why: 'Іменники лише в множині рахуємо збірними: **' + right + '**' + (alt.length ? ' (зрідка: ' + alt[0] + ')' : '') + '.' }) }); }
+      return Object.assign(base('c', n + ':' + x.sk), { type: 'choice', task: ch('Як правильно?', right, wrong.filter(w => !alt.includes(w)), { sk: n + ' + ' + x.sk + ' (лише множина)', rh: 'Іменник лише в множині → **збірний** числівник (dvoje, troje, štvoro, pätoro…) + родовий множини.', why: 'Іменники лише в множині рахуємо збірними: **' + right + '**' + (alt.length ? ' (зрідка: ' + alt[0] + ')' : '') + '.' }) }); }
     if (kind === 'frac') { const d = pick([2, 3, 4, 5, 8, 10]), u = rnd(1, Math.min(d - 1, 7)), f = W.frac[d], num = u === 1 ? W.one.f : u === 2 ? W.two.f : W.card[u], right = num + ' ' + (u === 1 ? f[0] : u <= 4 ? f[1] : f[2]);
-      return Object.assign(base('d', u + '/' + d), { type: 'input', task: inp('Напиши дріб словами', u + '/' + d, [right].concat(u === 1 && d === 2 ? ['polovica', 'pol'] : []), { hint: 'словами', why: 'Як іменник жін. роду: 1 — ' + f[0] + ', 2–4 — ' + f[1] + ', 5+ — ' + f[2] + '. Тут: **' + right + '**.' }) }); }
-    if (kind === 'mult') { const n = rnd(2, 10), a = W.mult[n]; return Object.assign(base('m', n), { type: 'input', task: inp('Скільки разів? Напиши словом', 'Bol som tam ___ .', a, { hint: n + '×', uk: 'Я був там ' + n + ' рази(-ів).', why: '**' + a[0] + '** (або ' + a[1] + ').' }) }); }
+      return Object.assign(base('d', u + '/' + d), { type: 'input', task: inp('Напиши дріб словами', u + '/' + d, [right].concat(u === 1 && d === 2 ? ['polovica', 'pol'] : []), { why: 'Як іменник жін. роду: 1 — ' + f[0] + ', 2–4 — ' + f[1] + ', 5+ — ' + f[2] + '. Тут: **' + right + '**.' }) }); }
+    if (kind === 'mult') { const n = rnd(2, 10), a = W.mult[n]; return Object.assign(base('m', n), { type: 'input', task: inp('Скільки разів? Напиши словом', 'Bol som tam ___ .', a, { hint: n + '×', why: '**' + a[0] + '** (або ' + a[1] + ').' }) }); }
     if (kind === 'raz') return Object.assign(base('r', 1), { type: 'choice', task: ch('Як сказати «ще раз»?', 'ešte raz', ['ešte krát', 'ešte razy', 'ešte jedenkrát raz'], { why: '«Ще раз» = **ešte raz**. «Ešte krát» — типова помилка українців.' }) });
     const qi = Math.floor(Math.random() * N.qgaps.length), q = N.qgaps[qi];
-    return Object.assign(base('q', qi), { type: 'input', task: inp('Впиши слово в потрібній формі', q.sk, q.a, { hint: q.w, uk: q.uk, why: q.why + ': **' + q.a[0] + '**.' }) });
+    return Object.assign(base('q', qi), { type: 'input', task: inp('Впиши слово в потрібній формі', q.sk, q.a, { hint: q.w + ' · ' + q.why, why: q.why + ': **' + q.a[0] + '**.' }) });
   }
   return null;
 }
