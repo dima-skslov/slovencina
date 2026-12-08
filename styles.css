@@ -263,7 +263,7 @@ textarea.txt{min-height:220px;resize:vertical}
 body{overflow-wrap:break-word}
 .para .line + .line{margin-top:8px}
 .uk .line + .line{margin-top:6px}
-.node .lbl{white-space:nowrap;font-size:12px;min-height:16px}
+.node .lbl{white-space:nowrap;font-size:12px;min-height:16px;text-transform:none;letter-spacing:0;font-weight:800}
 .flash .fw{overflow-wrap:anywhere}
 @media (max-width:600px){
   #main{padding:16px 14px 100px}
