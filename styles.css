@@ -637,3 +637,15 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 .popdia{width:100%}
 .popdia .dia button{width:32px;height:32px;font-size:15px;border-radius:8px;color:#1f2a22;background:#fff;border-color:#cfd8cf}
 .flash .dia{justify-content:center;flex-wrap:wrap;max-width:440px}
+/* 4.8: меню з хабом «Тренажери» */
+.navgrp{margin-top:14px;padding-top:10px;border-top:2px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.navh{font-size:12px;font-weight:800;color:var(--muted);padding:0 12px 4px;text-transform:uppercase;letter-spacing:.04em}
+.bnav{position:relative}
+
+.thub{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.ttile{display:flex;flex-direction:column;gap:4px;padding:14px;border:2px solid var(--line);border-bottom-width:4px;border-radius:16px;background:var(--card);text-decoration:none;color:inherit}
+.ttile:hover{border-color:var(--ok-b)}
+.ttile .ico{margin-bottom:4px}
+.ttile.hot{border-color:var(--orange-b)}
+.ttile.soon{border-style:dashed;opacity:.65;cursor:default}
+@media (max-width:520px){.thub{grid-template-columns:1fr 1fr;gap:10px}.ttile{padding:12px}}
