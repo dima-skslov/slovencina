@@ -34,7 +34,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.9.0 (09.12.2026)';
+const APP_VERSION = '4.9.1 (09.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -504,8 +504,9 @@ function reviewItems(L, count) {
   const nCur = Math.round(count * (1 - oldShare()));
   const cards = (L.cards || []).map(c => ({ type: 'flash', L, card: c, key: L.id + ':' + c.id, dir: Math.random() < 0.5 ? 'sk' : 'uk' }));
   const nCards = Math.min(3, cards.length);
-  let nFix = 0; /* до двох «Знайди помилку» з завдань на вибір цього уроку */
-  const cur = sample(lessonPool(L), nCur - nCards).map(x => { const f = nFix < 2 && fixItem(x); if (f) nFix++; return f || x; }).concat(sample(cards, nCards));
+  /* два «Знайди помилку» з завдань на вибір цього уроку (якщо такі є) */
+  const fx = sample(lessonPool(L).map(fixItem).filter(Boolean), 2);
+  const cur = sample(lessonPool(L).filter(x => !fx.some(f => f.mkey && f.mkey === x.mkey + ':fix')), Math.max(0, nCur - nCards - fx.length)).concat(fx, sample(cards, nCards));
   const nOld = count - nCur;
   let old = sample(mistakeItems(m => m.lid !== L.id), Math.ceil(nOld / 2));
   /** граматика й вправи з уже пройдених уроків, а не лише картки */
@@ -602,6 +603,7 @@ const TRAIN = [
   ['mistakes', 'Помилки', 'redo', ''], ['review', 'Контрольні', 'check', ''],
   ['sent', 'Речення', 'sent', 'переклад, 5 рівнів'], ['phrases', 'Фрази', 'chat', 'за темами'],
   ['trainer', 'Форми слів', 'trainer', 'відмінки й часи'], ['num', 'Числівники', 'num', 'усі види'],
+  ['fixit', 'Знайди помилку', 'det', 'речення з твоїх уроків'],
   ['reading', 'Тексти', 'book', 'читання уроків'], ['listen', 'Аудіювання', 'headphones', 'тексти уроків на слух'],
   ['texts', 'Письмо', 'pen', 'пишеш, ШІ перевіряє'],
 ];
@@ -2411,11 +2413,14 @@ VIEWS.mistakes = main => {
 };
 
 VIEWS.reading = main => {
-  main.append(h('div', { class: 'stack' }, h('h1', null, 'Тексти'), h('p', { class: 'muted' }, 'Тексти уроків абзацами: словацька, переклад за кнопкою, слово за тапом.'),
-    Object.values(C.lessons).filter(L => L.text).map(L => h('a', { class: 'card', href: '#read-' + L.id, style: 'text-decoration:none;color:inherit' }, h('span', { class: 'kicker' }, 'Урок ' + L.num), h('h2', { lang: 'sk' }, L.text.title), h('span', { class: 'small muted' }, L.text.paras.length + ' абзаців · ' + (L.text.qs || []).length + ' питань')))));
+  const rd = (S.news && S.news.rd) || {};
+  main.append(h('div', { class: 'stack', style: 'max-width:860px' }, h('h1', null, 'Тексти'),
+    h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Тексти уроків абзацами: переклад за кнопкою, слово за дотиком. Є й «Слухати без тексту».'),
+    textPicker(L => rd[L.id] ? 'Прочитано ' + fmtDate(rd[L.id]) : '', L => '#read-' + L.id, 'book')));
 };
 VIEWS.read = (main, id) => {
   const L = C.lessons[id]; if (!L || !L.text) { main.append(h('p', null, 'Текст не знайдено.')); return; }
+  if (!((S.news || {}).rd || {})[L.id]) { S.news = Object.assign({}, S.news, { rd: Object.assign({}, (S.news || {}).rd, { [L.id]: today() }) }); save(); }
   const tx = L.text; const pop = h('div', { class: 'pop', hidden: true, role: 'status' });
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('a', { href: '#reading', class: 'small b' }, '← Тексти'), h('h1', { lang: 'sk' }, tx.title), h('p', { class: 'muted small' }, 'Торкнись слова, щоб побачити переклад.'),
     h('div', null, tx.paras.map((p, i) => paraEl(tx, i, pop))), pop,
@@ -2437,8 +2442,9 @@ function writeCard(L) {
 function writeTopics() {
   const L = Object.values(C.lessons).filter(X => ['g', 'v'].includes(X.track) && X.days[4] && isDone(X, X.days[4])).sort((a, b) => (dayDoneAt(b) || '').localeCompare(dayDoneAt(a) || '')).slice(0, 4);
   if (!L.length) return null;
-  return h('div', { class: 'card' }, h('h3', null, 'Теми з твоїх уроків'), h('div', { class: 'list' }, L.map(X => h('button', { class: 'li', type: 'button', style: 'text-align:left', onclick: () => startWriting(X) },
-    h('div', { class: 'col grow', style: 'gap:0;min-width:0' }, h('span', { class: 'b', lang: 'sk' }, X.title), h('span', { class: 'tiny muted' }, (X.track === 'v' ? 'Лексика' : 'Граматика') + ' · урок ' + X.num)), h('span', { class: 'chev' }, '›')))));
+  return h('div', { class: 'col', style: 'gap:10px' }, h('h3', { style: 'margin:4px 0 0' }, 'Теми з твоїх уроків'), h('div', { class: 'tgrid' }, L.map(X => h('button', { class: 'ttx', type: 'button', onclick: () => startWriting(X) },
+    h('span', { class: 'tnum ' + X.track }, X.num), h('span', { class: 'col grow', style: 'gap:2px;min-width:0' }, h('span', { class: 'b ttl', lang: 'sk' }, X.title), h('span', { class: 'tiny muted' }, (X.track === 'v' ? 'Лексика' : 'Граматика') + ' · 3–5 речень')),
+    h('span', { class: 'tgo', html: I.pen })))));
 }
 function dayDoneAt(L) { return (L.days || []).map(d => S.done[dayKey(L, d)] || '').sort().pop(); }
 VIEWS.texts = main => {
@@ -2935,6 +2941,25 @@ function ttsRow() {
   }
   return row;
 }
+/* ---------- вибір тексту: граматика й лексика окремо, номер уроку, позначка «пройдено» ---------- */
+const TXT_TAB = { v: null };
+function textPicker(mark, open, icn) {
+  const all = Object.values(C.lessons).filter(L => L.text && (L.text.paras || []).length && ['g', 'v'].includes(L.track));
+  const tabs = [['g', 'Граматика'], ['v', 'Лексика']].filter(([k]) => all.some(L => L.track === k));
+  if (!TXT_TAB.v || !tabs.some(t => t[0] === TXT_TAB.v)) TXT_TAB.v = tabs.length ? tabs[0][0] : 'g';
+  const cur = onCourse() ? courseNum() : 0;
+  const list = all.filter(L => L.track === TXT_TAB.v).sort((a, b) => a.num - b.num);
+  const seg = h('div', { class: 'seg', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: TXT_TAB.v === k ? 'on' : '', role: 'tab', 'aria-selected': TXT_TAB.v === k ? 'true' : 'false', type: 'button', onclick: () => { TXT_TAB.v = k; render(); } }, l + ' · ' + all.filter(L => L.track === k).length)));
+  return h('div', { class: 'col', style: 'gap:14px' }, tabs.length > 1 ? seg : null,
+    h('div', { class: 'tgrid' }, list.map(L => {
+      const m = mark(L), q = (L.text.qs || []).length, now = L.num === cur;
+      return h(typeof open(L) === 'string' ? 'a' : 'button', Object.assign({ class: 'ttx' + (m ? ' done' : '') + (now ? ' now' : ''), type: typeof open(L) === 'string' ? null : 'button' }, typeof open(L) === 'string' ? { href: open(L) } : { onclick: open(L) }),
+        h('span', { class: 'tnum ' + L.track }, L.num),
+        h('span', { class: 'col grow', style: 'gap:2px;min-width:0' }, h('span', { class: 'b ttl', lang: 'sk' }, L.text.title),
+          h('span', { class: 'tiny muted' }, L.text.paras.length + ' ' + plural(L.text.paras.length, 'абзац', 'абзаци', 'абзаців') + (q ? ' · ' + q + ' ' + plural(q, 'питання', 'питання', 'питань') : '') + (now ? ' · курс зараз тут' : ''))),
+        m ? h('span', { class: 'tok', title: m }, '✓') : h('span', { class: 'tgo', html: I[icn] }));
+    })));
+}
 /* ---------- аудіювання: текст уроку на слух, потім питання ---------- */
 const LRATE = () => (S.settings && S.settings.lrate) || 0.95;
 function startListen(L) {
@@ -2942,7 +2967,7 @@ function startListen(L) {
   const items = tx.paras.map((p, pi) => ({ type: 'listen', L, pi, n: tx.paras.length }))
     .concat((tx.qs || []).map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':lq' + qi, task: { t: 'choice', q: 'Що ти почув(-ла)?', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })));
   track('listen', { id: L.id });
-  startSession({ title: 'Аудіювання пройдено', label: 'Аудіювання · урок ' + L.num, parts: [{ items }] });
+  startSession({ title: 'Аудіювання пройдено', label: 'Аудіювання · урок ' + L.num, parts: [{ items }], onEnd: () => { S.news = Object.assign({}, S.news, { lst: Object.assign({}, (S.news || {}).lst, { [L.id]: today() }) }); save(); } });
 }
 RENDER.listen = (it, root) => {
   const L = it.L, tx = L.text, p = tx.paras[it.pi];
@@ -2959,15 +2984,27 @@ RENDER.listen = (it, root) => {
   return { primary: { label: 'Далі', fn: () => { stopSpeech(); next(); } } };
 };
 VIEWS.listen = main => {
-  const list = Object.values(C.lessons).filter(L => L.text && (L.text.paras || []).length).sort((a, b) => (a.track > b.track ? 1 : a.track < b.track ? -1 : a.num - b.num));
-  main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Аудіювання'),
-    h('p', { class: 'muted' }, 'Тексти уроків на слух: спершу слухаєш без тексту (можна повільніше), потім відповідаєш на питання. Текст можна підглянути, якщо зовсім незрозуміло.'),
+  const lst = (S.news && S.news.lst) || {};
+  main.append(h('div', { class: 'stack', style: 'max-width:860px' }, h('h1', null, 'Аудіювання'),
+    h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Слухаєш текст уроку без тексту (можна повільніше), потім відповідаєш на питання.'),
     !canSay() ? h('div', { class: 'note small' }, 'На цьому пристрої немає словацького голосу. Як його додати — «Довідка» → «Словацька озвучка».') : null,
-    h('div', { class: 'card' }, h('div', { class: 'list' }, list.map(L => h('button', { class: 'li', type: 'button', style: 'text-align:left', onclick: () => startListen(L) },
-      h('span', { class: 'ico ' + (L.track === 'v' ? 'v' : 'g'), html: I.headphones }),
-      h('div', { class: 'col grow', style: 'gap:0;min-width:0' }, h('span', { class: 'b', lang: 'sk' }, L.text.title), h('span', { class: 'tiny muted' }, (L.track === 'v' ? 'Лексика' : 'Граматика') + ' · урок ' + L.num + ' · ' + L.text.paras.length + ' ' + plural(L.text.paras.length, 'абзац', 'абзаци', 'абзаців') + ((L.text.qs || []).length ? ' · ' + L.text.qs.length + ' ' + plural(L.text.qs.length, 'питання', 'питання', 'питань') : ''))),
-      h('span', { class: 'chev' }, '›')))))));
+    textPicker(L => lst[L.id] ? 'Прослухано ' + fmtDate(lst[L.id]) : '', L => () => startListen(L), 'headphones')));
 };
+/** «Знайди помилку»: 10 речень з уроків, які ти вже почав (або до уроку курсу) */
+function fixPool() {
+  const started = Object.values(C.lessons).filter(L => ['g', 'v'].includes(L.track) && L.days.some(d => isDone(L, d)));
+  const src = started.length ? started : Object.values(C.lessons).filter(L => ['g', 'v'].includes(L.track) && (!onCourse() || L.num <= courseNum()));
+  return src.flatMap(L => lessonPool(L).map(fixItem).filter(Boolean));
+}
+VIEWS.fixit = main => {
+  const pool = fixPool();
+  main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Знайди помилку'),
+    h('p', { class: 'muted', style: 'margin-top:-6px' }, 'У кожному реченні одне неправильне слово: не той відмінок, рід, закінчення чи прийменник. Торкнись його. Переклад речення підкаже, що мало бути.'),
+    h('div', { class: 'card', style: 'gap:10px' }, h('div', { class: 'fixs', style: 'pointer-events:none' }, ['Sedím', 'vo', 'vlak.'].map((w, i) => h('span', { class: 'ftok' + (i === 2 ? ' bad' : '') }, w))), h('span', { class: 'tiny muted' }, 'Приклад: «Sedím vo vlak» → правильно «Sedím vo vlaku».')),
+    pool.length ? h('button', { class: 'btn wide', onclick: () => fixRun() }, 'Почати · 10 речень') : h('p', { class: 'muted' }, 'Пройди хоча б один день уроку — і тут з\'являться речення.'),
+    h('p', { class: 'tiny muted', style: 'margin:0' }, 'Речень зараз: ' + pool.length + '. Ще по два такі завдання є в днях повторення кожного уроку (6-й і 7-й день).')));
+};
+function fixRun() { startSession({ title: 'Помилки знайдено', label: 'Знайди помилку', parts: [{ items: sample(fixPool(), 10) }], more: () => ({ label: 'Ще 10 речень', fn: fixRun }) }); }
 /** хаб «Тренажери»: усі тренажери й повторення на одній сторінці */
 VIEWS.train = main => {
   const sub = r => r === 'mistakes' ? (mistakeCount() ? mistakeCount() + ' ' + plural(mistakeCount(), 'чекає', 'чекають', 'чекають') : 'усе виправлено') : r === 'review' ? (rvOpenN() ? rvOpenN() + ' ' + plural(rvOpenN(), 'відкрита', 'відкриті', 'відкритих') : 'нових немає') : '';
@@ -4088,7 +4125,7 @@ function helpSections() {
       ['ul', 'Контрольна **відкривається**, коли курс уже пройшов її уроки (наприклад, курс на уроці 10 — відкриті контрольні 1–4, а контрольна 5 до уроків 9–10 відкриється, коли курс перейде на 11-й), **або** коли ти сам пройшов на платформі всі звичайні дні граматичних уроків блоку (дні «Повторення 1/2» не потрібні). На закритій картці видно, скільки днів лишилося.', '**Режим контрольної:** без шпаргалки й підказок, помилки не повторюються в кінці. Пояснення ШІ — після відповіді.', RV_PASS + '% і більше — контрольну **зараховано** ✓. Можна перепроходити скільки завгодно, завдання щоразу трохи інші.', 'Наприкінці — результат **по темах**. Якщо тема слабка (менше ' + RV_WEAK + '%), кнопка «Перепройти» відкриє саме той день уроку, де її розбирали.', 'Помилки з контрольних, як і завжди, потрапляють у «Помилки».', 'Коли відкривається нова контрольна або є слабка тема, на **«Сьогодні»** з\'являється маленька картка. «Пізніше» її ховає (слабку тему — на 3 дні).']] },
     { id: 'tools', t: 'Тренажери й інші розділи', b: [
       'Усі тренажери зібрані в розділі **«Тренажери»** (у меню й у нижній панелі на телефоні). Там же **«Помилки»** й **«Контрольні»** з лічильниками.',
-      ['ul', '**Тренажер форм** — відмінки іменників і дієслова в теперішньому, минулому й майбутньому часі. Можна вибрати, які відмінки, число й часи тренувати. Бере лише слова з уроків, які вже пройшов курс або ти.', '**Тренажер речень** — переклад українських речень словацькою, 5 рівнів складності по 100 речень. Спершу дає ті, які ти ще не розв\'язав.', '**Розбір кроками** (колишній «Визначник», внизу сторінки «Тренажери») — покроково: рід, істота чи ні, взор, відмінок, і лише потім форма слова. Допомагає зрозуміти, чому закінчення саме таке.', '**Тексти** (колишнє «Читання») — тексти уроків абзацами: переклад за кнопкою, слово за дотиком.', '**Письмо** (колишні «Мої тексти») — пишеш короткий текст словацькою, ШІ перевіряє й пояснює помилки (бачиш лише ти). Після 5-го дня кожного уроку на його сторінці є «Письмо до уроку» з темою.', '**Аудіювання** — тексти уроків на слух: спершу без тексту (можна повільніше), потім питання. Потрібен словацький голос на пристрої.', '**Тренажер числівників** — числа словами й на слух, число + іменник (dve knihy, päť kníh, traja študenti), відмінки (s dvoma, v troch), порядкові й дати, годинник (pol ôsmej), ціни, вік, збірні, дробові й кратні. Завдання щоразу нові. Унизу — правила й «Перевір число».', '**Тренажер фраз** — понад 250 готових фраз за темами (заняття, магазин, транспорт, житло, лікар, офіційні справи…). Вибери теми й вправи: «Що це означає?», «Як сказати?», «Послухай», «Склади фразу», «Пропущене слово», «Переклади сам», «З\'єднай пари». Фраза «знайома» після 2 правильних відповідей поспіль; помилки йдуть у «Помилки». Нижче — усі фрази з пошуком, озвучкою й плюсом «в «Мої слова»».', '**Шпаргалки** — правила всіх уроків на одному екрані (на телефоні — у «Ще»).', '**e-slovak** — якщо викладачка задала блоки на e-slovak.sk, посилання на них є на сторінці уроку.']] },
+      ['ul', '**Тренажер форм** — відмінки іменників і дієслова в теперішньому, минулому й майбутньому часі. Можна вибрати, які відмінки, число й часи тренувати. Бере лише слова з уроків, які вже пройшов курс або ти.', '**Тренажер речень** — переклад українських речень словацькою, 5 рівнів складності по 100 речень. Спершу дає ті, які ти ще не розв\'язав.', '**Розбір кроками** (колишній «Визначник», внизу сторінки «Тренажери») — покроково: рід, істота чи ні, взор, відмінок, і лише потім форма слова. Допомагає зрозуміти, чому закінчення саме таке.', '**Тексти** (колишнє «Читання») — тексти уроків абзацами: переклад за кнопкою, слово за дотиком.', '**Письмо** (колишні «Мої тексти») — пишеш короткий текст словацькою, ШІ перевіряє й пояснює помилки (бачиш лише ти). Після 5-го дня кожного уроку на його сторінці є «Письмо до уроку» з темою.', '**Знайди помилку** — речення з уроків, які ти пройшов: одне слово неправильне, торкнись його. По два такі завдання є й у днях повторення (6-й і 7-й день уроку).', '**Аудіювання** — тексти уроків на слух: спершу без тексту (можна повільніше), потім питання. Потрібен словацький голос на пристрої.', '**Тренажер числівників** — числа словами й на слух, число + іменник (dve knihy, päť kníh, traja študenti), відмінки (s dvoma, v troch), порядкові й дати, годинник (pol ôsmej), ціни, вік, збірні, дробові й кратні. Завдання щоразу нові. Унизу — правила й «Перевір число».', '**Тренажер фраз** — понад 250 готових фраз за темами (заняття, магазин, транспорт, житло, лікар, офіційні справи…). Вибери теми й вправи: «Що це означає?», «Як сказати?», «Послухай», «Склади фразу», «Пропущене слово», «Переклади сам», «З\'єднай пари». Фраза «знайома» після 2 правильних відповідей поспіль; помилки йдуть у «Помилки». Нижче — усі фрази з пошуком, озвучкою й плюсом «в «Мої слова»».', '**Шпаргалки** — правила всіх уроків на одному екрані (на телефоні — у «Ще»).', '**e-slovak** — якщо викладачка задала блоки на e-slovak.sk, посилання на них є на сторінці уроку.']] },
     course ? { id: 'classes', t: 'Заняття й розминка', b: [
       'Розклад курсу: **граматика — у вівторок, лексика — у середу, о 17:00**. Найближче заняття — у картці на головній.',
       'Приблизно за добу до заняття в картці з\'являється **«Розминка»** (~5 хв): вправи уроку, твої помилки, кілька слів і фраза вголос.',
