@@ -772,3 +772,35 @@ body.nbmode #bottom{display:none}
 @media (max-width:420px){.trow{flex-wrap:wrap}.trow .acts{margin-left:46px}}
 .seg a{flex:1;border:0;background:none;padding:9px 4px;border-radius:10px;font-weight:800;font-size:14px;color:var(--muted);min-height:40px;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
 .seg a.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px var(--sheet-shadow)}
+/* розмова з ШІ */
+.scn{display:flex;gap:12px;align-items:center;border:2px solid var(--line);border-bottom-width:4px;border-radius:16px;padding:12px 14px;background:var(--card);text-decoration:none;color:inherit}
+a.scn:hover{border-color:var(--ok-b)}
+.scn .em{width:44px;height:44px;flex:none;border-radius:12px;background:var(--green-l);display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--green-ink)}
+.scn .em.v{background:var(--blue-l);color:var(--blue-ink)}
+.scn.lock{opacity:.55}
+.scn .go{flex:none;background:var(--green-l);color:var(--green-ink);border-radius:12px;padding:9px 12px;font-weight:900;font-size:14px}
+.scn .go.ok{background:var(--surface);color:var(--muted)}
+.goals{display:flex;flex-wrap:wrap;gap:6px}
+.goals span{font-size:13px;font-weight:800;border-radius:10px;padding:4px 9px;background:var(--chip);color:var(--muted)}
+.goals span.ok{background:var(--green-l);color:var(--green-ink)}
+.chat{display:flex;flex-direction:column;gap:10px}
+.bub{max-width:85%;padding:10px 13px;border-radius:16px;font-size:16.5px;line-height:1.45;overflow-wrap:anywhere}
+.bub.ai{background:var(--surface);border-top-left-radius:6px;align-self:flex-start}
+.bub.me{background:var(--green);color:#fff;border-top-right-radius:6px;align-self:flex-end;white-space:pre-wrap}
+.bub.typing{display:flex;gap:5px;padding:14px 16px}
+.bub.typing i{width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:.5;animation:tdot 1s infinite}
+.bub.typing i:nth-child(2){animation-delay:.15s}.bub.typing i:nth-child(3){animation-delay:.3s}
+@keyframes tdot{0%,100%{opacity:.25}50%{opacity:.9}}
+@media (prefers-reduced-motion:reduce){.bub.typing i{animation:none}}
+.fixn{align-self:flex-end;max-width:85%;font-size:14px;background:var(--orange-l);border:2px solid var(--orange-b);border-radius:12px;padding:6px 10px;color:var(--orange-ink)}
+.cin{display:flex;gap:8px;align-items:flex-end;border:2px solid var(--line2);border-radius:16px;padding:6px;background:var(--card)}
+.cin:focus-within{border-color:var(--green)}
+.cin .cinp{flex:1;border:0;outline:0;box-shadow:none;resize:none;min-height:44px;padding:8px;background:transparent;font-size:16px}
+.cin .csend{min-width:48px;min-height:44px;padding:0 14px;font-size:20px}
+.mfix{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:8px}
+.mfix s{color:var(--muted)}
+/* запис голосу */
+.recbtn{gap:8px}
+.recbtn .rdot{width:12px;height:12px;border-radius:50%;background:#D93B2B;display:inline-block}
+.recbtn.on{background:#D93B2B;border-color:#B52A1C;color:#fff}
+.recbtn.on .rdot{background:#fff;animation:tdot 1s infinite}
