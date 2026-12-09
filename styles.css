@@ -677,3 +677,98 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 @media (max-width:520px){.tgrid{grid-template-columns:1fr}}
 .opts.tfn{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:520px){.opts.tfn{grid-template-columns:minmax(0,1fr)}}
+/* адмін: правка днів */
+.dfxg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.dfxg span{font-size:12px;font-weight:800;color:var(--muted);text-align:center}
+.dfx{height:38px;border-radius:9px;border:2px solid var(--line);background:var(--chip);font-weight:800;font-size:14px;color:var(--muted);padding:0}
+.dfx.on{background:var(--green);border-color:var(--green);color:#fff}
+.dfx.add{border-color:var(--orange);box-shadow:inset 0 0 0 2px #fff}
+.dfx.del{border-color:var(--orange);border-style:dashed;text-decoration:line-through}
+.dfx.today{outline:2px dashed var(--green);outline-offset:1px}
+.dfxl{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;background:var(--chip);border:2px solid var(--line)}
+.dfxl.on{background:var(--green);border-color:var(--green)}.dfxl.add{background:var(--green);border-color:var(--orange)}.dfxl.del{border-color:var(--orange);border-style:dashed}
+.daysbtn{gap:4px;color:var(--orange-t)}
+/* тренажер форм: модулі */
+.trcard{gap:0}
+.trcard h3{margin-bottom:4px}
+.mrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.trcard h3 + .mrow{border-top:0}
+.mrow .t{font-weight:900}
+.mrow .d{font-size:14px;color:var(--muted)}
+.mrow .d .link{font-size:14px}
+.mrow .ex{font-size:14px;color:var(--green-ink);font-weight:800}
+.mrow .go{margin-left:auto;flex:none;min-width:44px;min-height:42px;border-radius:12px;border:0;background:var(--green-l);color:var(--green-ink);font-weight:900;display:flex;align-items:center;justify-content:center;padding:0 14px;font-size:14px;font-family:inherit}
+.mrow button.go:hover{filter:brightness(.96)}
+.mrow.lock .t,.mrow.lock .ex{opacity:.6}
+.mrow.lock .go{background:var(--chip);color:var(--muted)}
+.mrow .d .link{display:inline;min-height:0;padding:0;font-weight:800}
+/* мій прогрес */
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpi{background:var(--surface);border-radius:14px;padding:10px 12px}
+.kpi b{display:block;font-size:26px;font-weight:900}
+.kpi span{font-size:13px;color:var(--muted);font-weight:700;line-height:1.25;display:block}
+.acc{display:grid;grid-template-columns:96px 1fr 46px;gap:10px;align-items:center;font-weight:800;font-size:15px}
+.acc .bar{height:10px}
+.acc .p{text-align:right}
+.weak{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.card h3 + .weak{border-top:0}
+.weak .pp{font-weight:900;color:var(--orange-t);width:44px;flex:none}
+.weak .go{margin-left:auto;flex:none;border:2px solid var(--line2);border-radius:12px;padding:8px 12px;font-weight:900;font-size:14px;background:var(--card);color:var(--ink);font-family:inherit;min-height:40px}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;max-width:420px}
+.calg i{aspect-ratio:1;border-radius:6px;background:var(--chip);display:block}
+.calg i.l1{background:#BFE3CB}.calg i.l2{background:#6CBF8C}.calg i.l3{background:var(--green)}
+.calg i.x{background:transparent}.calg i.f{background:var(--surface)}
+.calg i.t{outline:2px solid var(--ink);outline-offset:1px}
+.calg span{font-size:11px;color:var(--muted);font-weight:800;text-align:center}
+.lgd{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);font-weight:700;justify-content:flex-start}
+.lgd i{width:12px;height:12px;border-radius:3px;display:inline-block;background:var(--chip)}
+.lgd i.l1{background:#BFE3CB}.lgd i.l2{background:#6CBF8C}.lgd i.l3{background:var(--green)}
+:root[data-theme="dark"] .calg i.l1,:root[data-theme="dark"] .lgd i.l1{background:#1E4A30}
+:root[data-theme="dark"] .calg i.l2,:root[data-theme="dark"] .lgd i.l2{background:#2A7A4A}
+@media (max-width:420px){.kpi b{font-size:22px}.acc{grid-template-columns:84px 1fr 42px;font-size:14px}}
+.progcard{flex-direction:row;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.progcard:hover{border-color:var(--ok-b)}
+.progcard .chev{font-size:24px;font-weight:900;color:var(--muted)}
+/* словник */
+.dsbox{display:flex;align-items:center;gap:8px;border:2px solid var(--line2);border-radius:14px;padding:0 12px;background:var(--card)}
+.dsbox:focus-within{border-color:var(--green)}
+.dsbox .ico0{display:flex;color:var(--muted)}.dsbox .ico0 svg{width:20px;height:20px}
+.dsbox .dsrch{border:0;outline:0;box-shadow:none;padding:12px 0;min-height:50px;font-size:17px;flex:1;background:transparent}
+.dlist{padding-top:2px;padding-bottom:2px;gap:0}
+.wrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.dlist .wrow:first-child{border-top:0}
+.wrow .wmain{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:0;border:0;background:none;padding:0;text-align:left;font-family:inherit;color:inherit;cursor:pointer}
+.wrow .sk{font-weight:900;font-size:17px}
+.wrow .uk{font-size:14.5px;color:var(--muted)}
+.wrow .src{font-size:12px;color:var(--muted);font-weight:800}
+.wrow .st{flex:none;font-size:12px;font-weight:900;border-radius:8px;padding:3px 8px}
+.st.lv{background:var(--green-l);color:var(--green-ink)}.st.nw{background:var(--chip);color:var(--muted)}
+.st.ad{border:2px solid var(--line2);color:var(--ink);padding:6px 10px;font-size:13px;background:var(--card);font-family:inherit;min-height:36px}
+.wrow .wmore{flex-basis:100%;display:flex;flex-direction:column;gap:8px;padding:4px 0 2px}
+.ff{border:2px solid var(--orange-b);background:var(--orange-l);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.ff .sk{font-weight:900;font-size:19px}
+.ff .no{color:var(--orange-t);font-weight:800;font-size:14px}
+mark{background:var(--miss);color:inherit;border-radius:3px;padding:0 1px}
+/* перший тиждень новачка */
+body.nbmode #bottom{display:none}
+.nbhint{text-align:center;line-height:1.5}
+/* хаб тренажерів: групи */
+.gbig{display:flex;flex-direction:column;gap:8px;padding:14px;border:2px solid var(--line);border-bottom-width:4px;border-radius:18px;background:var(--card);text-decoration:none;color:inherit}
+.gbig:hover{border-color:var(--ok-b)}
+.gbig .hd{display:flex;align-items:center;gap:12px}
+.gbig .hd b{font-size:19px}
+.gbig .inc{display:flex;flex-wrap:wrap;gap:6px}
+.gbig .inc span{background:var(--surface);border-radius:10px;padding:4px 9px;font-size:13.5px;font-weight:800}
+.gbig .arr{margin-left:auto;font-weight:900;color:var(--muted);font-size:24px}
+.sech{font-size:13px;font-weight:900;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:8px 0 -4px}
+.trback{align-self:flex-start;text-decoration:none;margin-bottom:-8px}
+.mrow a.go{text-decoration:none}
+.trow{display:flex;align-items:center;gap:10px;border:2px solid var(--line);border-bottom-width:4px;border-radius:16px;padding:10px 12px;background:var(--card);min-width:0}
+.trow.now{border-color:var(--ok-b)}
+.trow .ttl{overflow-wrap:anywhere}
+.trow .acts{margin-left:auto;display:flex;gap:6px;flex:none}
+.trow .a{border:2px solid var(--line2);border-radius:11px;padding:7px 10px;font-weight:900;font-size:13px;background:var(--card);color:var(--ink);text-decoration:none;font-family:inherit;min-height:38px;display:inline-flex;align-items:center;gap:2px}
+.trow .a.ok{border-color:var(--ok-b);background:var(--green-xl);color:var(--green-ink)}
+@media (max-width:420px){.trow{flex-wrap:wrap}.trow .acts{margin-left:46px}}
+.seg a{flex:1;border:0;background:none;padding:9px 4px;border-radius:10px;font-weight:800;font-size:14px;color:var(--muted);min-height:40px;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.seg a.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px var(--sheet-shadow)}
