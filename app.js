@@ -34,7 +34,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.9.1 (09.12.2026)';
+const APP_VERSION = '4.10.0 (09.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -472,7 +472,8 @@ function mCat(m) {
   if (m.st === 'almost') return 'dia';
   const t = (m.task && m.task.t) || '';
   if (t === 'choice' || t === 'match') return 'pick';
-  if (t === 'tr' || t === 'build') return 'sent';
+  if (t === 'tfn') return 'pick';
+  if (t === 'tr' || t === 'build' || t === 'tf') return 'sent';
   return 'form';
 }
 const M_CATS = [
@@ -491,11 +492,20 @@ function expandTask(L, t, base) {
   }
   return [{ type: t.t, L, task: t, mkey: base }];
 }
-const GRADED = ['choice', 'input', 'match', 'det', 'tr', 'build', 'dict', 'fix'];
+/** «Правда / неправда / не сказано» до тексту уроку: n тверджень (одне «не сказано» — обов'язково, якщо є) */
+function tfnItems(L, n) {
+  const all = ((L.text && L.text.tfn) || []).map((x, i) => ({ type: 'tfn', L, mkey: L.id + ':tfn' + i, task: Object.assign({ t: 'tfn' }, x) }));
+  if (!n || n >= all.length) return shuffle(all);
+  const ns = all.filter(x => x.task.a === 'n'), rest = all.filter(x => x.task.a !== 'n');
+  return shuffle(sample(ns, 1).concat(sample(rest, n - Math.min(1, ns.length))));
+}
+/** «Перетвори речення» уроку: L.tf, d — день уроку, куди воно стає */
+function tfItems(L, day) { return ((L.tf || [])).map((x, i) => ({ type: 'tf', L, mkey: L.id + ':tf' + i, task: Object.assign({ t: 'tf' }, x) })).filter(x => !day || x.task.d === day); }
+const GRADED = ['choice', 'input', 'match', 'det', 'tr', 'build', 'dict', 'fix', 'tf', 'tfn'];
 function lessonPool(L) {
   const pool = [];
   L.days.forEach(d => { if (d.kind === 'new') d.tasks.forEach((t, i) => { if (GRADED.includes(t.t)) pool.push({ type: t.t, L, task: t, mkey: L.id + ':' + d.n + ':' + i }); }); });
-  return pool;
+  return pool.concat(tfItems(L));
 }
 function mistakeItems(filter, all) {
   return Object.entries(S.mistakes).filter(([k, m]) => m && m.task && (all || mOpen(m) || mRecheck(m)) && (!filter || filter(m))).map(([k, m]) => ({ type: m.task.t, L: C.lessons[m.lid] || null, task: m.task, mkey: k, fromMistakes: true, phr: /^phr:/.test(k) ? k.split(':').slice(1, 3).join(':') : undefined }));
@@ -550,7 +560,11 @@ function miniReview(L, d) {
 }
 function dayItems(L, d) {
   let out = [];
-  d.tasks.forEach((t, i) => { out = out.concat(expandTask(L, t, L.id + ':' + d.n + ':' + i)); });
+  /* «Правда / неправда» — лише в останньому дні з текстом, одразу після питань до тексту */
+  const lastRead = L.days.reduce((n, x) => x.kind === 'new' && x.tasks.some(t => t.t === 'read') ? x.n : n, 0);
+  const lastTi = d.n === lastRead ? d.tasks.map(t => t.t).lastIndexOf('read') : -1;
+  d.tasks.forEach((t, i) => { out = out.concat(expandTask(L, t, L.id + ':' + d.n + ':' + i)); if (i === lastTi) out = out.concat(tfnItems(L, 3)); });
+  if (d.kind === 'new') out = out.concat(tfItems(L, d.n));
   if (d.kind === 'review') out = reviewItems(L, d.count || 10).concat(out);
   else out = miniReview(L, d).concat(out);
   return out;
@@ -603,7 +617,7 @@ const TRAIN = [
   ['mistakes', 'Помилки', 'redo', ''], ['review', 'Контрольні', 'check', ''],
   ['sent', 'Речення', 'sent', 'переклад, 5 рівнів'], ['phrases', 'Фрази', 'chat', 'за темами'],
   ['trainer', 'Форми слів', 'trainer', 'відмінки й часи'], ['num', 'Числівники', 'num', 'усі види'],
-  ['fixit', 'Знайди помилку', 'det', 'речення з твоїх уроків'],
+  ['fixit', 'Знайди помилку', 'det', 'речення з твоїх уроків'], ['tfx', 'Перетвори речення', 'redo', 'час, відмінок, заперечення'],
   ['reading', 'Тексти', 'book', 'читання уроків'], ['listen', 'Аудіювання', 'headphones', 'тексти уроків на слух'],
   ['texts', 'Письмо', 'pen', 'пишеш, ШІ перевіряє'],
 ];
@@ -1030,8 +1044,11 @@ function devInfo() {
   setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - AN.lastAct < 90000) track('hb', { r: $('#player') && !$('#player').hidden ? 'сесія' : ROUTE.split('-')[0] }); }, 60000);
   document.addEventListener('visibilitychange', () => { track('vis', { s: document.visibilityState }); if (document.visibilityState === 'hidden') flushAn(); });
   window.addEventListener('pagehide', flushAn);
-  window.addEventListener('error', e => track('err', { m: String(e.message || 'error'), s: String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0), v: APP_VERSION }));
-  window.addEventListener('unhandledrejection', e => { const r = e.reason || {}; track('err', { m: String(r.message || r.code || r).slice(0, 160), s: 'promise', v: APP_VERSION }); });
+  /* помилки з розширень браузера (перекладач, Gemini, блокувальники) — не наші: їх не пишемо */
+  const EXT = /(chrome|moz|safari-web)-extension:\/\//;
+  const frame = st => { const m = String(st || '').match(/(https?:\/\/[^\s)]+?):(\d+):(\d+)/); return m ? m[1].split('/').pop() + ':' + m[2] : ''; };
+  window.addEventListener('error', e => { if (EXT.test(String(e.filename || '')) || EXT.test(String(e.error && e.error.stack || ''))) return; track('err', { m: String(e.message || 'error'), s: String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0), v: APP_VERSION }); });
+  window.addEventListener('unhandledrejection', e => { const r = e.reason || {}; if (EXT.test(String(r.stack || ''))) return; track('err', { m: String(r.message || r.code || r).slice(0, 160), s: 'promise' + (frame(r.stack) ? ' @ ' + frame(r.stack) : ''), v: APP_VERSION }); });
 })();
 
 /* ---------- переклад слова по дотику в завданнях ----------
@@ -1508,17 +1525,47 @@ RENDER.choice = (it, root) => {
   return { primary: { label: 'Перевірити', fn: check, disabled: true, keys: 'Enter · перевірити · 1–' + t.o.length + ' · варіанти' }, keys: e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= btns.length) { pick(n - 1); return true; } if (e.key === 'Enter') { if (!PL.ctl.locked) { check(); return true; } } } };
 };
 
+/** «Правда / неправда / не сказано»: твердження про текст уроку */
+const TFN = [['t', 'Правда'], ['f', 'Неправда'], ['n', 'Не сказано']];
+RENDER.tfn = (it, root) => {
+  const t = it.task; let sel = null;
+  put(root, h('h1', null, 'Правда, неправда чи не сказано?'));
+  put(root, h('p', { class: 'small muted', style: 'margin:-4px 0 0' }, 'Про текст «' + ((it.L && it.L.text && it.L.text.title) || 'уроку') + '». «Не сказано» — коли в тексті про це нічого немає.'));
+  put(root, sentence(t.s, null, false));
+  const hw = t.uk ? hintEl({ uk: t.uk }) : null; if (hw) put(root, hw);
+  const btns = TFN.map(([k, l], j) => h('button', { class: 'opt', type: 'button', onclick: () => pickA(k) }, h('span', { class: 'k' }, j + 1), h('span', null, l)));
+  put(root, h('div', { class: 'opts tfn' }, btns));
+  function pickA(k) { if (PL.ctl.locked) return; sel = k; btns.forEach((b, j) => b.classList.toggle('sel', TFN[j][0] === k)); enablePrimary(true); }
+  function check() {
+    if (!sel || PL.ctl.locked) return;
+    if (hw && hw.reveal) hw.reveal();
+    const ok = sel === t.a; it._user = (TFN.find(x => x[0] === sel) || [])[1];
+    btns.forEach((b, j) => { b.disabled = true; b.classList.remove('sel'); if (TFN[j][0] === t.a) b.classList.add('ok'); else if (TFN[j][0] === sel) b.classList.add('bad'); });
+    feedback(it, { status: ok ? 'ok' : 'bad', answer: ok ? null : (TFN.find(x => x[0] === t.a) || [])[1], why: t.why });
+  }
+  return { primary: { label: 'Перевірити', fn: check, disabled: true, keys: 'Enter · перевірити · 1–3 · варіанти' }, keys: e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= 3) { pickA(TFN[n - 1][0]); return true; } if (e.key === 'Enter') { check(); return true; } return false; } };
+};
+/** «Перетвори речення»: інструкція + речення, пишеш змінене */
+RENDER.tf = (it, root) => {
+  const t = it.task;
+  put(root, h('h1', null, t.q || 'Перетвори речення'), h('div', { class: 'sent', lang: 'sk' }, t.sk));
+  const hw = t.uk ? hintEl({ uk: t.uk }) : null; if (hw) put(root, hw);
+  const inp = sentInput(root, 'Твоє речення');
+  const check = () => { if (hw && hw.reveal) hw.reveal(); sentCheck(it, inp, t.a, v => ownRight(it, v)); };
+  return { primary: { label: 'Перевірити', fn: check, disabled: true, keys: 'Enter · перевірити' }, focus: inp, keys: enterKeys(check) };
+};
 RENDER.fix = (it, root) => {
   const t = it.task; let sel = -1;
   put(root, h('h1', null, t.q || 'Знайди помилку'));
   put(root, h('p', { class: 'small muted', style: 'margin:-4px 0 0' }, 'В одному місці речення помилка. Торкнись неправильного слова.'));
-  if (t.uk) put(root, h('div', { class: 'small muted', lang: 'uk' }, t.uk));
   const words = String(t.sk).split(/\s+/);
   const btns = words.map((w, i) => h('button', { class: 'ftok', lang: 'sk', type: 'button', onclick: () => pickW(i) }, w));
   put(root, h('div', { class: 'fixs' }, btns));
+  const hw = t.uk ? hintEl({ uk: t.uk }) : null; if (hw) put(root, hw); /* переклад речення — за кнопкою «Підказка», як в інших завданнях */
   function pickW(i) { if (PL.ctl.locked) return; sel = i; btns.forEach((b, j) => b.classList.toggle('sel', j === i)); enablePrimary(true); }
   function check() {
     if (sel < 0 || PL.ctl.locked) return;
+    if (hw && hw.reveal) hw.reveal();
     const ok = t.bad.includes(sel);
     btns.forEach((b, j) => { b.disabled = true; b.classList.remove('sel'); if (t.bad.includes(j)) b.classList.add('bad'); else if (j === sel) b.classList.add('miss'); });
     it._user = words[sel];
@@ -2425,7 +2472,7 @@ VIEWS.read = (main, id) => {
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('a', { href: '#reading', class: 'small b' }, '← Тексти'), h('h1', { lang: 'sk' }, tx.title), h('p', { class: 'muted small' }, 'Торкнись слова, щоб побачити переклад.'),
     h('div', null, tx.paras.map((p, i) => paraEl(tx, i, pop))), pop,
     canSay() ? h('button', { class: 'btn ghost wide', onclick: () => startListen(L) }, h('span', { class: 'row', style: 'gap:8px;justify-content:center' }, icon('headphones'), 'Слухати без тексту')) : null,
-    (tx.qs || []).length ? h('button', { class: 'btn wide', onclick: () => startSession({ title: 'Питання до тексту', parts: [{ items: tx.qs.map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':q' + qi, task: { t: 'choice', q: 'Питання до тексту', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })) }] }) }, 'Питання на розуміння') : null));
+    (tx.qs || []).length ? h('button', { class: 'btn wide', onclick: () => startSession({ title: 'Питання до тексту', parts: [{ items: tx.qs.map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':q' + qi, task: { t: 'choice', q: 'Питання до тексту', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })).concat(tfnItems(L)) }] }) }, 'Питання на розуміння') : null));
 };
 
 /** тема для письма з уроку: «Напиши 3–5 речень на тему…» */
@@ -2965,7 +3012,7 @@ const LRATE = () => (S.settings && S.settings.lrate) || 0.95;
 function startListen(L) {
   const tx = L.text; if (!tx) return;
   const items = tx.paras.map((p, pi) => ({ type: 'listen', L, pi, n: tx.paras.length }))
-    .concat((tx.qs || []).map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':lq' + qi, task: { t: 'choice', q: 'Що ти почув(-ла)?', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })));
+    .concat((tx.qs || []).map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':lq' + qi, task: { t: 'choice', q: 'Що ти почув(-ла)?', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })), tfnItems(L));
   track('listen', { id: L.id });
   startSession({ title: 'Аудіювання пройдено', label: 'Аудіювання · урок ' + L.num, parts: [{ items }], onEnd: () => { S.news = Object.assign({}, S.news, { lst: Object.assign({}, (S.news || {}).lst, { [L.id]: today() }) }); save(); } });
 }
@@ -2999,10 +3046,25 @@ function fixPool() {
 VIEWS.fixit = main => {
   const pool = fixPool();
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Знайди помилку'),
-    h('p', { class: 'muted', style: 'margin-top:-6px' }, 'У кожному реченні одне неправильне слово: не той відмінок, рід, закінчення чи прийменник. Торкнись його. Переклад речення підкаже, що мало бути.'),
+    h('p', { class: 'muted', style: 'margin-top:-6px' }, 'У кожному реченні одне неправильне слово: не той відмінок, рід, закінчення чи прийменник. Торкнись його. Якщо незрозуміло, що мало бути, — «Підказка» покаже переклад.'),
     h('div', { class: 'card', style: 'gap:10px' }, h('div', { class: 'fixs', style: 'pointer-events:none' }, ['Sedím', 'vo', 'vlak.'].map((w, i) => h('span', { class: 'ftok' + (i === 2 ? ' bad' : '') }, w))), h('span', { class: 'tiny muted' }, 'Приклад: «Sedím vo vlak» → правильно «Sedím vo vlaku».')),
     pool.length ? h('button', { class: 'btn wide', onclick: () => fixRun() }, 'Почати · 10 речень') : h('p', { class: 'muted' }, 'Пройди хоча б один день уроку — і тут з\'являться речення.'),
     h('p', { class: 'tiny muted', style: 'margin:0' }, 'Речень зараз: ' + pool.length + '. Ще по два такі завдання є в днях повторення кожного уроку (6-й і 7-й день).')));
+};
+/** «Перетвори речення»: 10 з уроків, які ти почав (або до уроку курсу) */
+function tfPool() {
+  const ls = Object.values(C.lessons).filter(L => (L.tf || []).length);
+  const started = ls.filter(L => L.days.some(d => isDone(L, d)));
+  return (started.length ? started : ls.filter(L => !onCourse() || L.num <= courseNum())).flatMap(L => tfItems(L));
+}
+function tfRun() { startSession({ title: 'Речення перетворено', label: 'Перетвори речення', parts: [{ items: sample(tfPool(), 10) }], more: () => ({ label: 'Ще 10 речень', fn: tfRun }) }); }
+VIEWS.tfx = main => {
+  const pool = tfPool();
+  main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Перетвори речення'),
+    h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Дано речення й що з ним зробити: поставити в минулий час, у множину, зробити заперечення чи питання. Напиши, яким воно стане. «Підказка» покаже переклад потрібного речення.'),
+    h('div', { class: 'card', style: 'gap:6px' }, h('span', { class: 'tiny b muted' }, 'Приклад · Постав у минулий час'), h('span', { lang: 'sk', class: 'b' }, 'Pracujem doma. → Pracoval som doma.')),
+    pool.length ? h('button', { class: 'btn wide', onclick: tfRun }, 'Почати · 10 речень') : h('p', { class: 'muted' }, 'Таких завдань у твоїх уроках ще немає — вони додаються поступово.'),
+    pool.length ? h('p', { class: 'tiny muted', style: 'margin:0' }, 'Речень зараз: ' + pool.length + '. Ще по одному такому завданню є в днях 2–5 уроків.') : null));
 };
 function fixRun() { startSession({ title: 'Помилки знайдено', label: 'Знайди помилку', parts: [{ items: sample(fixPool(), 10) }], more: () => ({ label: 'Ще 10 речень', fn: fixRun }) }); }
 /** хаб «Тренажери»: усі тренажери й повторення на одній сторінці */
@@ -4053,6 +4115,8 @@ function validateLesson(L) {
     paras.forEach((p, i) => { if (!p || !isStr(p.sk)) E.push('text.paras ' + (i + 1) + ': немає sk'); });
     (L.text.qs || []).forEach((q, i) => { if (!q || !isStr(q.q) || !Array.isArray(q.o) || q.o.length < 2 || !Number.isInteger(q.a) || q.a < 0 || q.a >= q.o.length) E.push('text.qs ' + (i + 1) + ': потрібні q, o (варіанти) і a (номер правильного, з 0)'); });
   }
+  if (L.tf !== undefined) { if (!Array.isArray(L.tf)) E.push('tf має бути списком'); else L.tf.forEach((x, i) => { const w = 'tf ' + (i + 1); if (!x || !isStr(x.q) || !isStr(x.sk) || !Array.isArray(x.a) || !x.a.length || !x.a.every(isStr)) E.push(w + ': потрібні q (інструкція), sk (речення) і a (список відповідей)'); else if (!Number.isInteger(x.d) || x.d < 1 || x.d > 5) E.push(w + ': d — день від 1 до 5'); }); }
+  if (L.text && L.text.tfn !== undefined) { if (!Array.isArray(L.text.tfn)) E.push('text.tfn має бути списком'); else L.text.tfn.forEach((x, i) => { if (!x || !isStr(x.s) || !['t', 'f', 'n'].includes(x.a)) E.push('text.tfn ' + (i + 1) + ': потрібні s (твердження) і a: "t", "f" або "n"'); }); }
   if (JSON.stringify(L).length > 850000) E.push('урок завеликий');
   return E;
 }
@@ -4125,7 +4189,7 @@ function helpSections() {
       ['ul', 'Контрольна **відкривається**, коли курс уже пройшов її уроки (наприклад, курс на уроці 10 — відкриті контрольні 1–4, а контрольна 5 до уроків 9–10 відкриється, коли курс перейде на 11-й), **або** коли ти сам пройшов на платформі всі звичайні дні граматичних уроків блоку (дні «Повторення 1/2» не потрібні). На закритій картці видно, скільки днів лишилося.', '**Режим контрольної:** без шпаргалки й підказок, помилки не повторюються в кінці. Пояснення ШІ — після відповіді.', RV_PASS + '% і більше — контрольну **зараховано** ✓. Можна перепроходити скільки завгодно, завдання щоразу трохи інші.', 'Наприкінці — результат **по темах**. Якщо тема слабка (менше ' + RV_WEAK + '%), кнопка «Перепройти» відкриє саме той день уроку, де її розбирали.', 'Помилки з контрольних, як і завжди, потрапляють у «Помилки».', 'Коли відкривається нова контрольна або є слабка тема, на **«Сьогодні»** з\'являється маленька картка. «Пізніше» її ховає (слабку тему — на 3 дні).']] },
     { id: 'tools', t: 'Тренажери й інші розділи', b: [
       'Усі тренажери зібрані в розділі **«Тренажери»** (у меню й у нижній панелі на телефоні). Там же **«Помилки»** й **«Контрольні»** з лічильниками.',
-      ['ul', '**Тренажер форм** — відмінки іменників і дієслова в теперішньому, минулому й майбутньому часі. Можна вибрати, які відмінки, число й часи тренувати. Бере лише слова з уроків, які вже пройшов курс або ти.', '**Тренажер речень** — переклад українських речень словацькою, 5 рівнів складності по 100 речень. Спершу дає ті, які ти ще не розв\'язав.', '**Розбір кроками** (колишній «Визначник», внизу сторінки «Тренажери») — покроково: рід, істота чи ні, взор, відмінок, і лише потім форма слова. Допомагає зрозуміти, чому закінчення саме таке.', '**Тексти** (колишнє «Читання») — тексти уроків абзацами: переклад за кнопкою, слово за дотиком.', '**Письмо** (колишні «Мої тексти») — пишеш короткий текст словацькою, ШІ перевіряє й пояснює помилки (бачиш лише ти). Після 5-го дня кожного уроку на його сторінці є «Письмо до уроку» з темою.', '**Знайди помилку** — речення з уроків, які ти пройшов: одне слово неправильне, торкнись його. По два такі завдання є й у днях повторення (6-й і 7-й день уроку).', '**Аудіювання** — тексти уроків на слух: спершу без тексту (можна повільніше), потім питання. Потрібен словацький голос на пристрої.', '**Тренажер числівників** — числа словами й на слух, число + іменник (dve knihy, päť kníh, traja študenti), відмінки (s dvoma, v troch), порядкові й дати, годинник (pol ôsmej), ціни, вік, збірні, дробові й кратні. Завдання щоразу нові. Унизу — правила й «Перевір число».', '**Тренажер фраз** — понад 250 готових фраз за темами (заняття, магазин, транспорт, житло, лікар, офіційні справи…). Вибери теми й вправи: «Що це означає?», «Як сказати?», «Послухай», «Склади фразу», «Пропущене слово», «Переклади сам», «З\'єднай пари». Фраза «знайома» після 2 правильних відповідей поспіль; помилки йдуть у «Помилки». Нижче — усі фрази з пошуком, озвучкою й плюсом «в «Мої слова»».', '**Шпаргалки** — правила всіх уроків на одному екрані (на телефоні — у «Ще»).', '**e-slovak** — якщо викладачка задала блоки на e-slovak.sk, посилання на них є на сторінці уроку.']] },
+      ['ul', '**Тренажер форм** — відмінки іменників і дієслова в теперішньому, минулому й майбутньому часі. Можна вибрати, які відмінки, число й часи тренувати. Бере лише слова з уроків, які вже пройшов курс або ти.', '**Тренажер речень** — переклад українських речень словацькою, 5 рівнів складності по 100 речень. Спершу дає ті, які ти ще не розв\'язав.', '**Розбір кроками** (колишній «Визначник», внизу сторінки «Тренажери») — покроково: рід, істота чи ні, взор, відмінок, і лише потім форма слова. Допомагає зрозуміти, чому закінчення саме таке.', '**Тексти** (колишнє «Читання») — тексти уроків абзацами: переклад за кнопкою, слово за дотиком.', '**Письмо** (колишні «Мої тексти») — пишеш короткий текст словацькою, ШІ перевіряє й пояснює помилки (бачиш лише ти). Після 5-го дня кожного уроку на його сторінці є «Письмо до уроку» з темою.', '**Перетвори речення** — дано речення й що з ним зробити (минулий час, множина, заперечення, інший відмінок). Пишеш змінене. По одному такому завданню є в днях 2–5 уроків.', '**Правда / неправда / не сказано** — твердження про текст уроку: у 5-му дні після питань до тексту, в «Аудіюванні» й на сторінці тексту.', '**Знайди помилку** — речення з уроків, які ти пройшов: одне слово неправильне, торкнись його. По два такі завдання є й у днях повторення (6-й і 7-й день уроку).', '**Аудіювання** — тексти уроків на слух: спершу без тексту (можна повільніше), потім питання. Потрібен словацький голос на пристрої.', '**Тренажер числівників** — числа словами й на слух, число + іменник (dve knihy, päť kníh, traja študenti), відмінки (s dvoma, v troch), порядкові й дати, годинник (pol ôsmej), ціни, вік, збірні, дробові й кратні. Завдання щоразу нові. Унизу — правила й «Перевір число».', '**Тренажер фраз** — понад 250 готових фраз за темами (заняття, магазин, транспорт, житло, лікар, офіційні справи…). Вибери теми й вправи: «Що це означає?», «Як сказати?», «Послухай», «Склади фразу», «Пропущене слово», «Переклади сам», «З\'єднай пари». Фраза «знайома» після 2 правильних відповідей поспіль; помилки йдуть у «Помилки». Нижче — усі фрази з пошуком, озвучкою й плюсом «в «Мої слова»».', '**Шпаргалки** — правила всіх уроків на одному екрані (на телефоні — у «Ще»).', '**e-slovak** — якщо викладачка задала блоки на e-slovak.sk, посилання на них є на сторінці уроку.']] },
     course ? { id: 'classes', t: 'Заняття й розминка', b: [
       'Розклад курсу: **граматика — у вівторок, лексика — у середу, о 17:00**. Найближче заняття — у картці на головній.',
       'Приблизно за добу до заняття в картці з\'являється **«Розминка»** (~5 хв): вправи уроку, твої помилки, кілька слів і фраза вголос.',
@@ -4229,7 +4293,7 @@ VIEWS.help = (main, open) => {
 const AN_ROUTES = { review: 'Контрольні', train: 'Тренажери', ai: 'ШІ-помічник', today: 'Сьогодні', lessons: 'Уроки', lesson: 'Урок', cards: 'Картки', cheats: 'Шпаргалки', cheat: 'Шпаргалка', sent: 'Тренажер речень', num: 'Тренажер числівників', trainer: 'Тренажер форм', det: 'Визначник', mistakes: 'Помилки', reading: 'Читання', read: 'Текст уроку', texts: 'Письмо', text: 'Мій текст', phrases: 'Фрази', eslovak: 'e-slovak', help: 'Довідка', add: 'Додати урок', howto: 'Як додати урок', people: 'Учасники', analytics: 'Аналітика', more: 'Ще', 'сесія': 'У сесії' };
 const AN_EV = { tap: 'Переклад слова по дотику', myc: '«+ в картки»', fxg: '«Виправити» переклад', own: '«Мій варіант теж правильний»', hint: 'Відкрив підказку до відповіді', cheat: 'Відкрив шпаргалку', fl: 'Картки (відповідей)' };
 const anDayL = ds => { const dt = new Date(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)); return UA_DAYS[dt.getDay()] + ' ' + dt.getDate() + '.' + ds.slice(5, 7); };
-const AN_TYPES = { fix: 'Знайди помилку', listen: 'Аудіювання', choice: 'Вибір варіанта', input: 'Вписати слово', build: 'Скласти речення', tr: 'Переклад', dict: 'Диктант', match: 'Пари слів', det: 'Визначник', speak: 'Прочитай уголос', flash: 'Картки', learn: 'Нові слова', read: 'Питання до тексту' };
+const AN_TYPES = { tf: 'Перетвори речення', tfn: 'Правда / неправда', fix: 'Знайди помилку', listen: 'Аудіювання', choice: 'Вибір варіанта', input: 'Вписати слово', build: 'Скласти речення', tr: 'Переклад', dict: 'Диктант', match: 'Пари слів', det: 'Визначник', speak: 'Прочитай уголос', flash: 'Картки', learn: 'Нові слова', read: 'Питання до тексту' };
 const anType = y => AN_TYPES[y] || y || '—';
 /** «Журнал дій» однієї людини: подія → зрозумілий рядок (null — не показуємо) */
 function anLogLine(x) {

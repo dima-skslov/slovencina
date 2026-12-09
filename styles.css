@@ -675,3 +675,5 @@ button.link.aib{display:inline-flex;align-items:center;gap:5px;margin-top:6px;co
 .tgo svg{width:20px;height:20px}
 .tok{flex:none;width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;font-weight:900;font-size:14px;display:flex;align-items:center;justify-content:center}
 @media (max-width:520px){.tgrid{grid-template-columns:1fr}}
+.opts.tfn{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:520px){.opts.tfn{grid-template-columns:minmax(0,1fr)}}
