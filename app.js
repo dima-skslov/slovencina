@@ -34,7 +34,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.10.0 (09.12.2026)';
+const APP_VERSION = '4.11.0 (09.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -1531,7 +1531,7 @@ RENDER.tfn = (it, root) => {
   const t = it.task; let sel = null;
   put(root, h('h1', null, 'Правда, неправда чи не сказано?'));
   put(root, h('p', { class: 'small muted', style: 'margin:-4px 0 0' }, 'Про текст «' + ((it.L && it.L.text && it.L.text.title) || 'уроку') + '». «Не сказано» — коли в тексті про це нічого немає.'));
-  put(root, sentence(t.s, null, false));
+  put(root, sentence(t.s, null, true));
   const hw = t.uk ? hintEl({ uk: t.uk }) : null; if (hw) put(root, hw);
   const btns = TFN.map(([k, l], j) => h('button', { class: 'opt', type: 'button', onclick: () => pickA(k) }, h('span', { class: 'k' }, j + 1), h('span', null, l)));
   put(root, h('div', { class: 'opts tfn' }, btns));
@@ -1548,7 +1548,7 @@ RENDER.tfn = (it, root) => {
 /** «Перетвори речення»: інструкція + речення, пишеш змінене */
 RENDER.tf = (it, root) => {
   const t = it.task;
-  put(root, h('h1', null, t.q || 'Перетвори речення'), h('div', { class: 'sent', lang: 'sk' }, t.sk));
+  put(root, h('h1', null, t.q || 'Перетвори речення'), sentence(t.sk, null, true));
   const hw = t.uk ? hintEl({ uk: t.uk }) : null; if (hw) put(root, hw);
   const inp = sentInput(root, 'Твоє речення');
   const check = () => { if (hw && hw.reveal) hw.reveal(); sentCheck(it, inp, t.a, v => ownRight(it, v)); };
@@ -1569,6 +1569,8 @@ RENDER.fix = (it, root) => {
     const ok = t.bad.includes(sel);
     btns.forEach((b, j) => { b.disabled = true; b.classList.remove('sel'); if (t.bad.includes(j)) b.classList.add('bad'); else if (j === sel) b.classList.add('miss'); });
     it._user = words[sel];
+    /* правильне речення — слова можна торкнутися й побачити переклад */
+    put(root, h('div', { class: 'col', style: 'gap:4px' }, h('span', { class: 'tiny b muted' }, 'Правильне речення (торкнись слова — переклад):'), sentence(t.right, null, true)));
     feedback(it, { status: ok ? 'ok' : 'bad', answer: ok ? null : t.right, why: (ok ? 'Правильно: **' + t.right + '**' + (t.why ? '\n\n' : '') : '**' + t.wrong + '** → **' + t.ok + '**' + (t.why ? '. ' : '')) + (t.why || '') });
   }
   return { primary: { label: 'Перевірити', fn: check, disabled: true, keys: 'Enter · перевірити' }, keys: e => { if (e.key === 'Enter') { check(); return true; } return false; } };
