@@ -34,7 +34,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.8.0 (09.12.2026)';
+const APP_VERSION = '4.8.1 (09.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -1236,15 +1236,52 @@ const ansNorm = x => String(x || '').toLowerCase().normalize('NFC').replace(/[.!
 /** варіанти відповіді для картки: «stôl (m)» → stôl; «kamarát / kamarátka» → обидва; «rozprávať sa» приймає й без «sa» */
 function cardAnswers(sk) {
   const out = new Set();
-  String(sk || '').replace(/\([^)]*\)/g, ' ').split(/[\/;,]/).map(ansNorm).filter(Boolean).forEach(a => { out.add(a); out.add(a.replace(/^(sa|si) | (sa|si)$/g, '').trim()); });
+  String(sk || '').replace(/\([^)]*\)/g, ' ').split(/[\/;,]/).map(ansNorm).filter(Boolean).concat(cardVariants(sk)).forEach(a => { out.add(a); out.add(a.replace(/^(sa|si) | (sa|si)$/g, '').trim()); });
   return [...out].filter(Boolean);
 }
-function cardCheck(sk, val) {
+/** «Je mi malá / veľká» → «je mi malá», «je mi veľká»; «Aké oblečenie rád / rada nosíš?» → обидва повні речення; «kamarát / kamarátka» → обидва слова */
+function cardVariants(sk) {
+  const seg = String(sk || '').replace(/\([^)]*\)/g, ' ').split(/\s+\/\s+/).map(ansNorm).filter(Boolean);
+  if (seg.length !== 2) return seg;
+  const a = seg[0].split(' '), b = seg[1].split(' ');
+  if (a.length === 1 && b.length === 1) return seg;
+  return [ansNorm(seg[0] + ' ' + b.slice(1).join(' ')), ansNorm(a.slice(0, -1).join(' ') + ' ' + seg[1])];
+}
+/** пара форм (sk і uk мають однакову кількість частин через « / »): «alkoholický / nealkoholický» — «алкогольний / безалкогольний». Тоді треба написати обидві */
+function cardPair(c) {
+  if (!c || typeof c !== 'object') return false;
+  const n = x => String(x || '').replace(/\([^)]*\)/g, ' ').split(/\s+\/\s+/).filter(t => t.trim()).length;
+  return n(c.sk) >= 2 && n(c.sk) === n(c.uk);
+}
+const ansLoose = x => ansNorm(String(x || '').replace(/\([^)]*\)/g, ' ').replace(/\s*[\/,;]\s*/g, ' '));
+/** перевірка картки в режимі «Написати»: ok / almost (риски й гачеки) / part (лише одна з двох форм) / bad */
+function cardCheck(c, val) {
+  const sk = typeof c === 'string' ? c : c.sk;
   const v = ansNorm(val); if (!v) return 'bad';
   const a = cardAnswers(sk);
-  if (a.includes(v)) return 'ok';
+  if (cardPair(c)) {
+    const vs = cardVariants(sk), L = ansLoose(val);
+    const full = [vs.join(' '), vs.slice().reverse().join(' '), sk].map(ansLoose);
+    if (full.includes(L)) return 'ok';
+    if (full.some(x => SK_STRIP(x) === SK_STRIP(L))) return 'almost';
+    return a.some(x => SK_STRIP(x) === SK_STRIP(v)) ? 'part' : 'bad';
+  }
+  if (a.includes(v) || a.includes(ansLoose(val)) || ansLoose(val) === ansLoose(sk)) return 'ok';
   if (a.some(x => SK_STRIP(x) === SK_STRIP(v))) return 'almost';
   return 'bad';
+}
+/** інше слово з тим самим значенням (záľuba — koníček: обидва «хобі»): відповідь теж правильна */
+function cardSyn(c, val) {
+  const mean = u => String(u || '').replace(/\([^)]*\)/g, ' ').toLowerCase().split(/[,;\/]/).map(x => x.replace(/[.!?…]/g, '').trim()).filter(x => x.length > 1);
+  /* лише окремі слова (до двох слів, без ком): у фразах «zopakujte, prosím» спільне «будь ласка» — не синонім */
+  const simple = sk => { const t = String(sk || '').replace(/\([^)]*\)/g, ' ').trim(); return !/[,?!.;]/.test(t) && t.split(/\s+\/\s+/).every(x => x.trim().split(/\s+/).length <= 2); };
+  const my = new Set(mean(c.uk)); if (!my.size || !simple(c.sk)) return null;
+  for (const L of Object.values(C.lessons)) for (const o of (L.cards || [])) {
+    if (o === c || wordNorm(o.sk) === wordNorm(c.sk) || !simple(o.sk)) continue;
+    const m = mean(o.uk).find(x => my.has(x));
+    if (m && cardCheck(o.sk, val) === 'ok') return { o, m };
+  }
+  return null;
 }
 /** слово з підсвіченими літерами, де є риска чи гачек (або де відповідь відрізнялась) */
 function diaMark(word, user) {
@@ -1291,25 +1328,26 @@ RENDER.flash = (it, root) => {
   const ex = c.ex ? h('div', { class: 'ex', lang: 'sk', hidden: true }, c.ex) : null;
   const verdict = h('div', { class: 'flres', hidden: true });
   const mn = h('div', { hidden: true });
-  const inp = write ? h('input', { class: 'answer', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: 'sk', 'aria-label': 'Слово словацькою', placeholder: 'Напиши словацькою' }) : null;
+  const inp = write ? h('input', { class: 'answer', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: 'sk', 'aria-label': 'Слово словацькою', placeholder: cardPair(c) ? 'Обидві форми через /' : 'Напиши словацькою' }) : null;
   const reveal = h('button', { class: 'btn ghost small', onclick: () => write ? check() : show() }, write ? 'Перевірити' : 'Показати');
   const gb = (label, g, main) => h('button', { class: 'btn' + (main ? '' : ' ghost'), onclick: () => done(g) }, label);
   const grade = h('div', { class: 'flgrade', hidden: true });
   const note = h('p', { class: 'tiny muted', style: 'text-align:center;margin:0', hidden: true }, '«Забув» — картка повернеться через кілька інших, поки не згадаєш.');
   function check() {
     if (!inp.value.trim()) { inp.focus(); return; }
-    res = cardCheck(c.sk, inp.value); inp.disabled = true; inp.parentNode.querySelectorAll('.dia button').forEach(b => { b.disabled = true; });
+    res = cardCheck(c, inp.value); const syn = res === 'bad' ? cardSyn(c, inp.value) : null; if (syn) res = 'ok'; inp.disabled = true; inp.parentNode.querySelectorAll('.dia button').forEach(b => { b.disabled = true; });
     inp.classList.add(res === 'ok' ? 'ok' : 'bad');
-    verdict.replaceChildren(res === 'ok' ? h('b', { class: 'okc' }, 'Правильно!') : res === 'almost' ? h('span', null, h('b', { class: 'alc' }, 'Майже. '), 'Перевір риски й гачеки: ', diaMark(cardAnswers(c.sk).find(x => SK_STRIP(x) === SK_STRIP(ansNorm(inp.value))) || c.sk, ansNorm(inp.value))) : h('span', null, h('b', { class: 'badc' }, 'Не зовсім. '), 'Правильно так:'));
+    verdict.replaceChildren(syn ? h('span', null, h('b', { class: 'okc' }, 'Теж правильно! '), h('span', { lang: 'sk' }, syn.o.sk.replace(/\s*\([^)]*\)/g, '')), ' теж означає «' + syn.m + '». Але тут малося на увазі інше слово:') : res === 'ok' ? h('b', { class: 'okc' }, 'Правильно!') : res === 'part' ? h('span', null, h('b', { class: 'alc' }, 'Майже. '), 'Тут потрібні обидві форми через /:') : res === 'almost' ? h('span', null, h('b', { class: 'alc' }, 'Майже. '), 'Перевір риски й гачеки: ', diaMark(cardAnswers(c.sk).find(x => SK_STRIP(x) === SK_STRIP(ansNorm(inp.value))) || c.sk, ansNorm(inp.value))) : h('span', null, h('b', { class: 'badc' }, 'Не зовсім. '), 'Правильно так:'));
     verdict.hidden = false; show();
   }
   function show() {
     shown = true; bk.hidden = false; if (ex) ex.hidden = false; reveal.hidden = true;
     const m = mnemoEl(it); if (m) { mn.replaceChildren(m); mn.hidden = false; }
     if (write && res === 'bad') grade.replaceChildren(gb('Далі', 0, true));
+    else if (write && res === 'part') grade.replaceChildren(gb('Далі', 1, true)); /* одна форма з двох: як «Важко» */
     else if (write) grade.replaceChildren(gb('Важко', 1), gb('Легко', 2, true));
     else { grade.replaceChildren(gb('Забув(-ла)', 0), gb('Важко', 1), gb('Легко', 2, true)); note.hidden = !!(S.news && S.news.flnote >= 3); }
-    grade.classList.toggle('two', write && res !== 'bad'); grade.classList.toggle('one', write && res === 'bad');
+    grade.classList.toggle('two', write && !['bad', 'part'].includes(res)); grade.classList.toggle('one', write && ['bad', 'part'].includes(res));
     grade.hidden = false;
     if (toSk && S.settings && S.settings.tts !== false && canSay() && write) setTimeout(() => sayToggle(c.sk, 0.9), 150);
   }
@@ -1335,7 +1373,7 @@ RENDER.flash = (it, root) => {
   }
   if (it.again) put(root, h('div', { class: 'tiny b', style: 'color:var(--blue-t)' }, it.learn ? 'Нове слово: ще раз, щоб закріпити' : 'Ще раз — щоб точно запам\'ятати'));
   put(root, h('h2', null, toSk ? 'Як це словацькою?' : 'Що це означає?'),
-    h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: toSk ? 'uk' : 'sk' }, front), !toSk ? speakBtn(c.sk) : null), inp, write ? diaBar(inp) : null, verdict, bk, ex, mn, reveal), grade, note);
+    h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: toSk ? 'uk' : 'sk' }, front), !toSk ? speakBtn(c.sk) : null), write && cardPair(c) ? h('div', { class: 'tiny muted', style: 'text-align:center;margin-top:-6px' }, 'Напиши обидві форми через /') : null, inp, write ? diaBar(inp) : null, verdict, bk, ex, mn, reveal), grade, note);
   return {
     keys: e => {
       if (!shown) { if (e.key === 'Enter' || (!write && e.key === ' ')) { write ? check() : show(); return true; } return; }
