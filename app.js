@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.13.2 (11.12.2026)';
+const APP_VERSION = '4.13.4 (11.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -1853,10 +1853,24 @@ const canRec = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUser
 function recorder(root) {
   if (!canRec()) return null;
   let mr = null, stream = null, chunks = [], url = null, t0 = 0, tick = null, n = 0, gone = false;
-  const audio = h('audio', { preload: 'auto' });
+  let blob = null, actx = null;
   const lbl = h('span', null, 'Записати');
+  /* відтворення: свіжий <audio> на кожне натискання (на Android повторний play() з webm-запису інколи мовчить); якщо не вийшло — Web Audio */
+  async function playRec() {
+    if (!url || !blob) return;
+    stopSpeech();
+    if (!blob.size) { toast('Запис порожній — спробуй записати ще раз'); track('err', { m: 'Запис голосу порожній (0 B, ' + blob.type + ')', s: 'recorder', v: APP_VERSION }); return; }
+    try { const a = new Audio(url); a.setAttribute('playsinline', ''); await a.play(); track('recplay', {}); return; }
+    catch (e) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; actx = actx || new AC(); if (actx.state === 'suspended') await actx.resume();
+        const buf = await actx.decodeAudioData(await blob.arrayBuffer()); const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start(0);
+        track('recplay', { via: 'webaudio' });
+      } catch (e2) { toast('Не вдалося відтворити запис (' + ((e2 && e2.name) || (e && e.name) || 'помилка') + ')'); track('err', { m: 'Запис голосу не відтворюється: ' + String((e && e.name) || '') + ' / ' + String((e2 && e2.name) || '') + ', ' + blob.type + ', ' + blob.size + ' B', s: 'recorder', v: APP_VERSION }); }
+    }
+  }
   const recBtn = h('button', { class: 'btn small recbtn', type: 'button', onclick: () => mr && mr.state === 'recording' ? halt() : start() }, h('span', { class: 'rdot', 'aria-hidden': 'true' }), lbl);
-  const playBtn = h('button', { class: 'btn ghost small', type: 'button', hidden: true, onclick: () => { stopSpeech(); audio.currentTime = 0; audio.play().catch(() => { }); track('recplay', {}); } }, '▶ Мій запис');
+  const playBtn = h('button', { class: 'btn ghost small', type: 'button', hidden: true, onclick: playRec }, '▶ Мій запис');
   const note = h('p', { class: 'tiny muted', hidden: true }, 'Послухай свій запис і правильну вимову по черзі. Запис лишається лише на цьому пристрої й зникає, коли переходиш далі.');
   const el = h('div', { class: 'col', style: 'gap:6px' }, h('div', { class: 'row wrap' }, recBtn, playBtn), note);
   const fmt = ms => { const s2 = Math.floor(ms / 1000); return Math.floor(s2 / 60) + ':' + pad(s2 % 60); };
@@ -1867,14 +1881,16 @@ function recorder(root) {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Мікрофон заборонено. Дозволь його в налаштуваннях сайту в браузері.' : 'Не вдалося увімкнути мікрофон'); return; }
     if (gone || !root.isConnected) { release(); return; }
-    chunks = []; try { mr = new MediaRecorder(stream); } catch (e) { release(); toast('Запис не підтримується в цьому браузері'); return; }
+    chunks = [];
+    const mt = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x));
+    try { mr = mt ? new MediaRecorder(stream, { mimeType: mt }) : new MediaRecorder(stream); } catch (e) { release(); toast('Запис не підтримується в цьому браузері'); return; }
     mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    mr.onstop = () => { release(); if (gone) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); audio.src = url; playBtn.hidden = false; note.hidden = false; recBtn.classList.remove('on'); lbl.textContent = 'Записати ще раз'; n++; track('rec', { s: Math.round((Date.now() - t0) / 1000) }); };
-    mr.start(); t0 = Date.now(); recBtn.classList.add('on'); lbl.textContent = 'Зупинити · 0:00';
+    mr.onstop = () => { release(); if (gone) return; if (url) URL.revokeObjectURL(url); blob = new Blob(chunks, { type: (mr.mimeType || mt || 'audio/webm').split(';')[0] }); url = URL.createObjectURL(blob); playBtn.hidden = false; note.hidden = false; recBtn.classList.remove('on'); lbl.textContent = 'Записати ще раз'; n++; track('rec', { s: Math.round((Date.now() - t0) / 1000), b: blob.size, t: blob.type }); };
+    mr.start(250); t0 = Date.now(); recBtn.classList.add('on'); lbl.textContent = 'Зупинити · 0:00';
     tick = setInterval(() => { if (!root.isConnected) { stop(true); return; } lbl.textContent = 'Зупинити · ' + fmt(Date.now() - t0); if (Date.now() - t0 > 30000) halt(); }, 250);
   }
   function halt() { if (mr && mr.state === 'recording') mr.stop(); }
-  function stop(final) { if (final) gone = true; halt(); release(); if (final && url) { audio.removeAttribute('src'); URL.revokeObjectURL(url); url = null; } }
+  function stop(final) { if (final) gone = true; halt(); release(); if (final) { if (url) URL.revokeObjectURL(url); url = null; blob = null; if (actx) { actx.close().catch(() => { }); actx = null; } } }
   return { el, stop, n: () => n };
 }
 RENDER.speak = (it, root) => {
@@ -3386,7 +3402,9 @@ function talkView(main) {
     T.busy = false; draw(); scroll();
   }
   function sumCard() {
-    const m = Array.isArray(T.sum.mistakes) ? T.sum.mistakes.filter(x => x && x.to).slice(0, 6) : [];
+    /* «помилка», де виправлене не відрізняється від написаного (крім великих літер і розділових знаків), — не помилка */
+    const same = (a, b) => norm(String(a || '')).replace(/[.,!?;:…«»"'()\-–—\s]+/g, ' ').trim() === norm(String(b || '')).replace(/[.,!?;:…«»"'()\-–—\s]+/g, ' ').trim();
+    const m = Array.isArray(T.sum.mistakes) ? T.sum.mistakes.filter(x => x && x.to && !same(x.from, x.to) && !/помилки нема|без помилок|правильн(о|а|ий)\b.*нема/i.test(String(x.why || ''))).slice(0, 6) : [];
     return h('div', { class: 'card sumcard' }, h('h3', null, 'Розбір розмови'),
       h('p', { class: 'small' }, 'Завдання: ' + T.goals.length + ' з ' + sc.goals.length + ' пунктів.'),
       T.sum.err ? h('p', { class: 'small muted' }, T.sum.err) : null,
