@@ -804,3 +804,10 @@ a.scn:hover{border-color:var(--ok-b)}
 .recbtn .rdot{width:12px;height:12px;border-radius:50%;background:#D93B2B;display:inline-block}
 .recbtn.on{background:#D93B2B;border-color:#B52A1C;color:#fff}
 .recbtn.on .rdot{background:#fff;animation:tdot 1s infinite}
+.cheatw{max-height:min(52vh,460px);overflow:auto;display:flex;flex-direction:column;gap:0;border:2px solid var(--line);border-radius:12px;padding:2px 12px}
+.cheatw .cw{display:flex;flex-direction:column;padding:8px 0;border-top:1px solid var(--line)}
+.cheatw .cw:first-child{border-top:0}
+/* тексти: на вузькому екрані кнопки під назвою, назва не стискається в стовпчик */
+.trow{flex-wrap:wrap}
+.trow > .col{flex:1 1 160px;min-width:140px}
+@media (max-width:560px){.trow > .col{flex-basis:calc(100% - 60px)}.trow .acts{margin-left:52px}}

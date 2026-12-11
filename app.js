@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.13.0 (09.12.2026)';
+const APP_VERSION = '4.13.1 (10.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -2648,12 +2648,13 @@ VIEWS.mistakes = main => {
 
 VIEWS.read = (main, id) => {
   const L = C.lessons[id]; if (!L || !L.text) { main.append(h('p', null, 'Текст не знайдено.')); return; }
-  if (!((S.news || {}).rd || {})[L.id]) { S.news = Object.assign({}, S.news, { rd: Object.assign({}, (S.news || {}).rd, { [L.id]: today() }) }); save(); }
+  const markRd = () => { S.news = Object.assign({}, S.news, { rd: Object.assign({}, (S.news || {}).rd, { [L.id]: today() }) }); save(); };
+  if (!(L.text.qs || []).length && !((S.news || {}).rd || {})[L.id]) markRd(); /* без питань — прочитано, щойно відкрив */
   const tx = L.text; const pop = h('div', { class: 'pop', hidden: true, role: 'status' });
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('a', { href: '#txt', class: 'small b' }, '← Тексти'), h('h1', { lang: 'sk' }, tx.title), h('p', { class: 'muted small' }, 'Торкнись слова, щоб побачити переклад.'),
     h('div', null, tx.paras.map((p, i) => paraEl(tx, i, pop))), pop,
     canSay() ? h('button', { class: 'btn ghost wide', onclick: () => startListen(L) }, h('span', { class: 'row', style: 'gap:8px;justify-content:center' }, icon('headphones'), 'Слухати без тексту')) : null,
-    (tx.qs || []).length ? h('button', { class: 'btn wide', onclick: () => startSession({ title: 'Питання до тексту', parts: [{ items: tx.qs.map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':q' + qi, task: { t: 'choice', q: 'Питання до тексту', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })).concat(tfnItems(L)) }] }) }, 'Питання на розуміння') : null));
+    (tx.qs || []).length ? h('button', { class: 'btn wide', onclick: () => startSession({ title: 'Питання до тексту', onEnd: () => { if (textQsDone()) markRd(); }, parts: [{ items: tx.qs.map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':q' + qi, task: { t: 'choice', q: 'Питання до тексту', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })).concat(tfnItems(L)) }] }) }, 'Питання на розуміння') : null));
 };
 
 /** тема для письма з уроку: «Напиши 3–5 речень на тему…» */
@@ -3189,6 +3190,8 @@ function textPicker(mark, open, icn) {
         m ? h('span', { class: 'tok', title: m }, '✓') : h('span', { class: 'tgo', html: I[icn] }));
     })));
 }
+/** текст зараховано (прочитано / прослухано), лише якщо всі питання до нього в сесії отримали відповідь */
+function textQsDone() { const qs = (PL.items || []).filter(x => x.type === 'choice' || x.type === 'tfn'); return qs.length > 0 && qs.every(x => x.answered && x._st); }
 /* ---------- аудіювання: текст уроку на слух, потім питання ---------- */
 const LRATE = () => (S.settings && S.settings.lrate) || 0.95;
 function startListen(L) {
@@ -3196,7 +3199,7 @@ function startListen(L) {
   const items = tx.paras.map((p, pi) => ({ type: 'listen', L, pi, n: tx.paras.length }))
     .concat((tx.qs || []).map((q, qi) => ({ type: 'choice', L, mkey: L.id + ':lq' + qi, task: { t: 'choice', q: 'Що ти почув(-ла)?', sk: q.q, uk: q.uk, o: q.o, a: q.a, why: q.why } })), tfnItems(L));
   track('listen', { id: L.id });
-  startSession({ title: 'Аудіювання пройдено', label: 'Аудіювання · урок ' + L.num, parts: [{ items }], onEnd: () => { S.news = Object.assign({}, S.news, { lst: Object.assign({}, (S.news || {}).lst, { [L.id]: today() }) }); save(); } });
+  startSession({ title: 'Аудіювання пройдено', label: 'Аудіювання · урок ' + L.num, parts: [{ items }], onEnd: () => { if (!textQsDone()) return; S.news = Object.assign({}, S.news, { lst: Object.assign({}, (S.news || {}).lst, { [L.id]: today() }) }); save(); } });
 }
 RENDER.listen = (it, root) => {
   const L = it.L, tx = L.text, p = tx.paras[it.pi];
@@ -3275,6 +3278,17 @@ VIEWS.talk = (main, sub) => {
     h('div', { class: 'col' }, all.map(row)),
     h('p', { class: 'tiny muted' }, 'У розмові до ' + TALK_MAX + ' твоїх реплік. Сценка відкривається з уроку, де вчать її тему. ШІ іноді помиляється — важливе перепитуй у викладачки.')));
 };
+/** «Шпаргалка» в розмові: слова уроку сценки з пошуком (і без діакритики) */
+function talkCheat(L) {
+  const cards = (L.cards || []).filter(c => c.sk && c.uk);
+  const q = h('input', { class: 'txt', type: 'search', lang: 'sk', placeholder: 'Пошук словацькою чи українською', 'aria-label': 'Пошук слова' });
+  const list = h('div', { class: 'cheatw' });
+  const draw = () => { const v = strip(q.value.trim()); const hit = cards.filter(c => !v || strip(c.sk + ' ' + c.uk).includes(v));
+    list.replaceChildren(...(hit.length ? hit.map(c => h('div', { class: 'cw' }, h('b', { lang: 'sk' }, c.sk), h('span', { class: 'small muted' }, c.uk))) : [h('p', { class: 'small muted' }, 'Нічого не знайдено.')])); };
+  q.addEventListener('input', draw); draw();
+  track('talkcheat', { l: L.id });
+  dialog('Слова уроку · ' + (L.track === 'g' ? 'граматика ' : 'лексика ') + L.num, h('div', { class: 'col', style: 'gap:8px' }, q, list), [['Закрити', () => { }]]);
+}
 function talkView(main) {
   const T = TALK, sc = T.x.sc, L = T.x.L, pop = wpop();
   const meN = () => T.hist.filter(m => m.r === 'me').length;
@@ -3330,7 +3344,7 @@ function talkView(main) {
       h('div', { class: 'row wrap', style: 'gap:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { talkStart(T.x); render(); } }, 'Ще раз'), h('a', { class: 'btn ghost', href: '#talk', onclick: () => { TALK = null; } }, 'Інші сценки')));
   }
   main.append(h('div', { class: 'stack talk', style: 'max-width:680px' },
-    h('a', { class: 'small b trback', href: '#talk' }, '‹ Сценки'),
+    h('div', { class: 'spread' }, h('a', { class: 'small b trback', href: '#talk' }, '‹ Сценки'), h('button', { class: 'btn ghost small', type: 'button', onclick: () => talkCheat(L) }, 'Шпаргалка')),
     h('div', { class: 'col', style: 'gap:2px' }, h('h1', { lang: 'sk' }, sc.t), h('span', { class: 'small muted' }, (L.track === 'g' ? 'Граматика ' : 'Лексика ') + L.num + ' · ' + sc.task)),
     goalsEl, list, pop, foot));
   draw(); scroll();
@@ -4975,7 +4989,7 @@ VIEWS.analytics = main => {
         const f = document.createDocumentFragment(); out.forEach(x => f.append(x)); return f;
       })(),
       (() => { const ai = all.filter(x => x.e === 'ai' && x.k !== 'lesson-run'); if (!ai.length) return null;
-        const K = { explain: 'пояснення', judge: 'мій варіант', gloss: 'переклад слів', 'text-check': 'перевірка тексту', 'text-help': 'допомога з текстом', ask: 'питання', 'lesson-check': 'перевірка уроків', ping: 'перевірка зв\'язку' };
+        const K = { explain: 'пояснення', judge: 'мій варіант', gloss: 'переклад слів', 'text-check': 'перевірка тексту', 'text-help': 'допомога з текстом', ask: 'питання', 'lesson-check': 'перевірка уроків', ping: 'перевірка зв\'язку', mnemo: 'асоціація', chat: 'розмова', 'chat-sum': 'розбір розмови' };
         const per = users.map(u => { const a = ai.filter(x => x.who === u.key); const by = {}; a.filter(x => x.ok).forEach(x => { by[x.k] = (by[x.k] || 0) + 1; }); const ec = {}; a.filter(x => !x.ok).forEach(x => { ec[x.er || '?'] = (ec[x.er || '?'] || 0) + 1; }); return [u, a.filter(x => x.ok).length, Object.entries(ec).map(([k, n]) => n + (k !== '?' ? ' (' + k + ')' : '')).join(', '), by, a.reduce((n, x) => n + (x.i || 0), 0), a.reduce((n, x) => n + (x.o || 0), 0)]; }).filter(r => r[1] || r[2]);
         const ti = per.reduce((n, r) => n + r[4], 0), to = per.reduce((n, r) => n + r[5], 0), cost = ti * 0.10 / 1e6 + to * 0.50 / 1e6;
         return sec('ШІ-помічник', 'Запитів: ' + ai.filter(x => x.ok).length + ' · токенів: ' + ti.toLocaleString('uk-UA') + ' вхідних, ' + to.toLocaleString('uk-UA') + ' вихідних · якщо це Claude Haiku 5.5 — приблизно $' + cost.toFixed(cost < 0.1 ? 3 : 2) + ' за період.',
