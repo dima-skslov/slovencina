@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.14.1 (12.12.2026)';
+const APP_VERSION = '4.15.0 (12.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -4966,7 +4966,8 @@ function onboarding(again) {
   document.addEventListener('keydown', keys);
   function close(how) {
     track('onb', { a: again ? 'again_' + how : how, s: i + 1 });
-    if (!(S.news && S.news.onb)) { S.news = Object.assign({}, S.news, { onb: today() }); save(); }
+    if (!(S.news && S.news.onb) && !again) { S.news = Object.assign({}, S.news, { onb: today(), wn: WN_VER }); save(); }
+    else if (!(S.news && S.news.onb)) { S.news = Object.assign({}, S.news, { onb: today() }); save(); }
     document.removeEventListener('keydown', keys);
     ov.remove(); ONB = null; document.body.classList.remove('onb-open');
     if ($('#player').hidden) render();
@@ -5041,6 +5042,89 @@ function onboarding(again) {
         nav(again ? 'Готово' : 'Почати навчання', () => close('done'))];
     }
     const dots = h('div', { class: 'onb-dots', 'aria-label': 'Крок ' + (i + 1) + ' з ' + steps.length }, steps.map((_, k) => h('i', { class: k === i ? 'on' : k < i ? 'done' : '' })));
+    box.replaceChildren(h('div', { class: 'onb-top' }, dots, h('button', { class: 'link small', onclick: () => close('skip') }, again ? 'Закрити' : 'Пропустити')), h('div', { class: 'onb-body' }, ...c));
+    box.scrollTop = 0;
+    const f = primary[primary.length - 1]; if (f) setTimeout(() => { if (f.isConnected) f.focus({ preventScroll: true }); }, 30);
+  }
+  ONB = { draw };
+  draw();
+}
+
+/* =====================================================================
+   ЩО НОВОГО: кілька сторінок у стилі знайомства — один раз для кожного, хто займався до 4.15.0.
+   Позначка S.news.wn синхронізується між пристроями. Повторно — з «Довідки».
+   ===================================================================== */
+const WN_VER = '4.15';
+const wnNeeded = () => CLOUD && S && !testOn() && !onbNeeded() && !(S.news && S.news.wn === WN_VER);
+function whatsNew(again) {
+  if (ONB) return;
+  closeDialog();
+  const tests = exList().length > 0;
+  const steps = ['menu', 'listen', 'gram', 'talk'].concat(tests ? ['tests'] : []);
+  let i = 0;
+  const ov = h('div', { id: 'onb', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'onb-h' });
+  const box = h('div', { class: 'onb-box' }); ov.append(box);
+  document.body.append(ov); document.body.classList.add('onb-open');
+  track('wn', { a: again ? 'again' : 'start' });
+  const keys = e => { if (e.key === 'Escape' && !$('#dlg')) { e.preventDefault(); close('skip'); } };
+  document.addEventListener('keydown', keys);
+  function close(how, after) {
+    track('wn', { a: (again ? 'again_' : '') + how, s: i + 1 });
+    if (!(S.news && S.news.wn === WN_VER)) { S.news = Object.assign({}, S.news, { wn: WN_VER }); save(); }
+    document.removeEventListener('keydown', keys);
+    ov.remove(); ONB = null; document.body.classList.remove('onb-open');
+    if (after) after(); else if ($('#player').hidden) render();
+  }
+  const li = (ic, t, d) => h('li', null, h('span', { class: 'ico g', html: I[ic] }), h('div', null, h('b', null, t), h('div', { class: 'small muted' }, d)));
+  function draw() {
+    const step = steps[i], last = i === steps.length - 1, primary = [];
+    const nav = (label, fn) => { const b = h('button', { class: 'btn', onclick: fn || (() => { i++; draw(); }) }, label); primary.push(b);
+      return h('div', { class: 'onb-nav' }, i ? h('button', { class: 'btn ghost', onclick: () => { i--; draw(); } }, 'Назад') : h('span'), b); };
+    const end = () => nav(again ? 'Готово' : 'До навчання', () => close('done'));
+    let c = [];
+    if (step === 'menu') c = [
+      h('div', { class: 'onb-emoji', 'aria-hidden': 'true' }, '🎉'),
+      h('h2', { id: 'onb-h' }, 'Що нового на платформі'),
+      h('p', { class: 'muted' }, 'За ці тижні тут багато чого змінилося. Ось головне на хвилину.'),
+      h('ul', { class: 'onb-list' },
+        li('home', 'Розумніша «Сесія на сьогодні»', 'Сама додає твої помилки й найслабшу тему, а нагорі показує, з чого складається сесія і скільки триватиме.'),
+        li('trainer', 'Простіше меню', 'Унизу на телефоні 5 кнопок. Усі вправи зібрано в «Тренажерах»: Помилки, Контрольні, Граматика, Переклад, Тексти.'),
+        li('cards', 'Картки без зайвого', 'Одне слово тепер одна картка, навіть якщо воно є в кількох уроках. Рідкісні слова можна вимкнути («Додаткові слова»), а якщо карток назбиралося багато, платформа розкладе їх на кілька днів.')),
+      last ? end() : nav('Далі')];
+    else if (step === 'listen') c = [
+      h('div', { class: 'onb-emoji', 'aria-hidden': 'true' }, '🎧'),
+      h('h2', { id: 'onb-h' }, 'Слухати, читати, писати'),
+      h('ul', { class: 'onb-list' },
+        li('headphones', 'Тексти на слух', 'Тексти уроків можна слухати без тексту, двома швидкостями, а потім відповідати на питання. «Тренажери» → «Тексти».'),
+        li('check', 'Нові завдання в уроках', '«Правда / неправда / не сказано» до текстів, «Перетвори речення» і «Знайди помилку» в днях повторення.'),
+        li('pen', 'Письмо', 'Короткі тексти на тему уроку. ' + (aiOn() ? 'ШІ виправить помилки й пояснить кожну.' : 'Їх зручно перечитувати перед заняттям.'))),
+      last ? end() : nav('Далі')];
+    else if (step === 'gram') c = [
+      h('div', { class: 'onb-emoji', 'aria-hidden': 'true' }, '📈'),
+      h('h2', { id: 'onb-h' }, 'Граматика й твій прогрес'),
+      h('ul', { class: 'onb-list' },
+        li('grammar', 'Тренажер форм', '11 тем: відмінки після прийменників, прикметники, займенники, часи, вид, дієслова руху, умовний і наказовий спосіб.'),
+        li('trend', 'Мій прогрес', 'Скільки слів вивчено, точність за тиждень, найслабші теми й календар занять. Бачиш лише ти. Якщо ввімкнені сповіщення, у неділю ввечері прийде короткий підсумок тижня.'),
+        li('search', 'Словник', 'Пошук по всіх словах курсу й набір «Хибні друзі»: слова, схожі на українські, але з іншим значенням.')),
+      last ? end() : nav('Далі')];
+    else if (step === 'talk') c = [
+      h('div', { class: 'onb-emoji', 'aria-hidden': 'true' }, '🗣️'),
+      h('h2', { id: 'onb-h' }, 'Говорити словацькою'),
+      h('ul', { class: 'onb-list' },
+        li('speak', 'Запис голосу', 'У завданнях «Прочитай уголос» можна записати себе й порівняти з правильною вимовою. Запис лишається лише на твоєму пристрої.'),
+        aiOn() ? li('chat', 'Розмова з ШІ', '12 сценок за темами уроків: на кордоні, в магазині, у лікаря та інші. ШІ грає роль, а в кінці розбирає твої помилки. «Тренажери» → «Розмова з ШІ».') : null),
+      last ? end() : nav('Далі')];
+    else c = [
+      h('div', { class: 'onb-emoji', 'aria-hidden': 'true' }, '🏆'),
+      h('h2', { id: 'onb-h' }, 'Великі тести'),
+      h('p', { class: 'muted' }, 'Угорі сторінки «Контрольні» тепер є два тести:'),
+      h('ul', { class: 'onb-list' },
+        li('check', 'Визначити рівень', 'Від A1 до C1, 15–25 хвилин. Завдання підлаштовуються під твої відповіді, а в кінці буде рівень і теми, які варто підтягнути.'),
+        li('book', 'Пробний B1', 'Як справжній іспит: читання, аудіювання, граматика, письмо, кожна частина з таймером. Можна проходити по частинах.')),
+      h('div', { class: 'onb-nav' }, h('button', { class: 'btn ghost', onclick: () => { i--; draw(); } }, 'Назад'),
+        (() => { const b = h('button', { class: 'btn', onclick: () => close('tests', () => go('review')) }, 'Подивитися тести'); primary.push(b); return b; })()),
+      h('button', { class: 'link small', style: 'align-self:center;margin-top:4px', onclick: () => close('done') }, again ? 'Закрити' : 'Пізніше')];
+    const dots = h('div', { class: 'onb-dots', 'aria-label': 'Сторінка ' + (i + 1) + ' з ' + steps.length }, steps.map((_, k) => h('i', { class: k === i ? 'on' : k < i ? 'done' : '' })));
     box.replaceChildren(h('div', { class: 'onb-top' }, dots, h('button', { class: 'link small', onclick: () => close('skip') }, again ? 'Закрити' : 'Пропустити')), h('div', { class: 'onb-body' }, ...c));
     box.scrollTop = 0;
     const f = primary[primary.length - 1]; if (f) setTimeout(() => { if (f.isConnected) f.focus({ preventScroll: true }); }, 30);
@@ -5387,7 +5471,7 @@ VIEWS.help = (main, open) => {
     none.hidden = n > 0;
   });
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Довідка'),
-    h('div', { class: 'spread wrap', style: 'margin-top:-6px;gap:8px' }, h('p', { class: 'muted', style: 'margin:0' }, 'Як усе влаштовано і що робити, якщо щось не так.'), CLOUD ? h('button', { class: 'link small b', onclick: () => onboarding(true) }, 'Показати знайомство ще раз') : null), q, none,
+    h('div', { class: 'spread wrap', style: 'margin-top:-6px;gap:8px' }, h('p', { class: 'muted', style: 'margin:0' }, 'Як усе влаштовано і що робити, якщо щось не так.'), CLOUD ? h('div', { class: 'row wrap', style: 'gap:4px 14px' }, h('button', { class: 'link small b', onclick: () => whatsNew(true) }, 'Що нового'), h('button', { class: 'link small b', onclick: () => onboarding(true) }, 'Показати знайомство ще раз')) : null), q, none,
     h('div', { class: 'helplist' }, items.map(it => it.det)),
     h('p', { class: 'tiny muted' }, 'Версія ' + (CLOUD ? APP_VERSION : 'пілот') + '.')));
   if (open) setTimeout(() => { const el = document.getElementById('help-' + open); if (el) el.scrollIntoView({ block: 'start' }); }, 30);
@@ -5413,6 +5497,7 @@ function anLogLine(x) {
     case 'ex': { const nm = x.k === 'e01' ? 'Тест рівня' : 'Пробний B1 (' + (x.k === 'e02' ? 'варіант 1' : x.k === 'e03' ? 'варіант 2' : x.k || '?') + ')', pn = { r: 'читання', l: 'аудіювання', g: 'граматика', w: 'письмо' };
       return x.a === 'start' ? nm + ': почав' : x.a === 'part' ? nm + ': почав частину «' + (pn[x.p] || x.p) + '»' : x.a === 'pdone' ? nm + ': здав частину «' + (pn[x.p] || x.p) + '»' + (x.t ? ' (час вийшов)' : '') : x.a === 'skip' ? nm + ': пропустив аудіювання' : x.a === 'play' ? null
         : x.a === 'end' ? (x.k === 'e01' ? nm + ': результат ' + (x.lv || 'нижче A1') + ', завдань ' + (x.n || 0) : nm + ': результат ' + x.p + '%' + (x.ok ? ', B1 є' : '') + ' · читання ' + (x.r ?? '—') + ', аудіювання ' + (x.l ?? '—') + ', граматика ' + (x.g ?? '—') + ', письмо ' + (x.w ?? '—')) : null; }
+    case 'wn': return x.a === 'start' ? 'Відкрив «Що нового»' : x.a === 'again' ? 'Відкрив «Що нового» з Довідки' : /done|tests/.test(x.a) ? 'Переглянув «Що нового» до кінця' + (x.a.includes('tests') ? ' і перейшов до тестів' : '') : /skip/.test(x.a) ? 'Пропустив «Що нового» на сторінці ' + (x.s || '?') : null;
     case 'rv': return x.a === 'end' ? 'Контрольна ' + x.n + ': результат ' + x.p + '%' : x.a === 'redo' ? 'Контрольні: перепроходить день ' + (x.k || '') : 'Контрольна ' + x.n + ': почав';
     case 'ai': return 'ШІ: ' + (AI_K[x.k] || x.k || '?') + (x.ok ? '' : ' — помилка ' + (x.er || '?'));
     case 'tap': return 'Переклад слова «' + (x.w || '') + '»';
@@ -6120,6 +6205,8 @@ async function cloudBoot() {
     if (remoteOk) cut10();
     /* знайомство для нового учасника: один раз, коли ще немає жодного прогресу */
     if (remoteOk && onbNeeded()) Promise.race([ntP, new Promise(r => setTimeout(r, 2500))]).then(() => { if (onbNeeded() && $('#player').hidden) onboarding(); });
+    /* «Що нового»: один раз тим, хто вже займався до цієї версії */
+    else if (remoteOk && wnNeeded()) setTimeout(() => { if (wnNeeded() && $('#player').hidden && !ONB && !$('#exam:not([hidden])')) whatsNew(); }, 1200);
     slotPull(true);
   });
 }
