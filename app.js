@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.14.0 (11.12.2026)';
+const APP_VERSION = '4.14.1 (12.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -262,12 +262,30 @@ function mergeState(a, b) {
   return out;
 }
 const progressSig = st => Object.values(st.review || {}).reduce((x, r) => x + ((r && r.tries) || 0), 0) + '~' + Object.keys(st.mycards || {}).length + ':' + Object.keys(st.fixgloss || {}).length + '|' + Object.keys(st.done || {}).length + '|' + Object.keys(st.sessions || {}).length + '|' + Object.keys(st.cards || {}).length + '|' + Object.keys(st.mistakes || {}).length + '|' + Object.values(st.moves || {}).reduce((x, m) => Math.max(x, m.ts || 0), 0);
+/* ---------- тестовий режим (лише адмін, на цьому пристрої): прогрес не зберігається ні тут, ні в базі,
+   аналітика не пишеться, усе відкрито, у сесії є «Пропустити». Вимкнення перезавантажує сторінку — зміни зникають ---------- */
+const testOn = () => !!PROFILE && isAdmin() && Store.get('test.' + PROFILE, false) === true;
+function setTest(on) {
+  if (on) {
+    save(); if (cloudT) pushCloud(); if (SLOT_Q.size) slotFlush(); flushAn();
+    Store.set('test.' + PROFILE, true); toast('Тестовий режим увімкнено: прогрес не зберігається'); render(); return;
+  }
+  Store.del('test.' + PROFILE);
+  try { Object.keys(localStorage).filter(k => /^skslov\.(ex|exlast)\.T\./.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+  location.reload();
+}
+function testBar() {
+  return h('div', { class: 'testbar', role: 'status' }, h('span', { class: 'grow' }, h('b', null, 'Тестовий режим. '), 'Прогрес не зберігається, усе відкрито.'),
+    h('button', { class: 'btn ghost small', type: 'button', onclick: () => setTest(false) }, 'Вимкнути'));
+}
 function save() {
+  if (testOn()) return;
   S.rev = Date.now(); Store.set('p.' + PROFILE, S);
   if (CLOUD && UID && window.Cloud) { clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 1500); ntSync(); }
 }
 function pushCloud() {
   clearTimeout(cloudT); cloudT = null;
+  if (testOn()) return;
   if (!(CLOUD && UID && window.Cloud)) return;
   let size = 0; try { size = JSON.stringify(S).length; } catch (e) { }
   if (size > 880000) { SYNC = { state: 'err', err: 'прогрес завеликий для бази (' + Math.round(size / 1000) + ' КБ)', at: new Date().toLocaleTimeString('uk-UA') }; if (!pushCloud.warned) { pushCloud.warned = true; toast('Прогрес не зберігся в хмарі: він завеликий. Напиши Дімі.'); track('sync', { big: size }); } return; }
@@ -631,6 +649,7 @@ function render() {
   const fn = VIEWS[name] || VIEWS.today;
   const main = $('#main'); main.replaceChildren(); main.scrollTop = 0; window.scrollTo(0, 0);
   try { fn(main, rest.join('-')); } catch (e) { main.append(h('div', { class: 'note' }, 'Помилка відображення: ' + e.message)); console.error(e); }
+  if (testOn()) main.prepend(testBar());
   /* підсторінки тренажерів: «‹ Граматика» / «‹ Переклад» нагорі */
   if (['fixit', 'tfx', 'num', 'det', 'sent', 'phrases'].includes(name) && !rest.join('')) { const st = main.querySelector('.stack'); if (st && !st.querySelector('.trback')) st.prepend(trBack(name)); }
   renderNav(name);
@@ -846,7 +865,13 @@ function startSession(opts) {
   openPlayer();
   showItem();
 }
+function testSkipBtn() {
+  let b = $('#pl-skip');
+  if (!b) { b = h('button', { class: 'btn ghost small', id: 'pl-skip', type: 'button', title: 'Тестовий режим: перейти до наступного завдання' }, 'Пропустити'); b.onclick = () => { if (!PL.items || PL.i >= PL.items.length) return; stopSpeech(); closeCheat(); if ($('#dlg')) closeDialog(); next(); }; $('#pl-count').after(b); }
+  b.hidden = !testOn(); $('#player').classList.toggle('testmode', testOn());
+}
 function openPlayer() {
+  testSkipBtn();
   $('#player').hidden = false; document.body.style.overflow = 'hidden'; document.documentElement.style.overscrollBehavior = 'none';
   plHistPush();
 }
@@ -893,6 +918,7 @@ const slotId = k => {
 };
 const slotOk = v => v && v.v === 1 && !v.gone && Array.isArray(v.items) && v.i < v.items.length && Date.now() - v.at < SLOT_TTL;
 function snapSession() {
+  if (testOn()) return;
   if (!PROFILE || !PL.resumeKey || !PL.items.length || PL.i >= PL.items.length) return;
   try {
     const ser = it => { const o = {}; Object.keys(it).forEach(k => { const v = it[k]; if (typeof v !== 'function') o[k] = k === 'L' ? (v ? v.id : null) : v; }); return o; };
@@ -909,7 +935,7 @@ function savedSession(key) {
 }
 const savedList = () => Object.values(slotsGet()).filter(slotOk).sort((x, y) => y.at - x.at);
 function dropSession(key) {
-  if (!PROFILE || !key) return;
+  if (!PROFILE || !key || testOn()) return;
   const sl = slotsGet(); sl[key] = { v: 1, gone: true, at: Date.now(), resumeKey: key }; slotsSet(sl); slotQueue(key, true);
 }
 let SLOT_Q = new Set(), slotT = null, slotPullAt = 0;
@@ -1051,7 +1077,7 @@ function markPart(it) {
 }
 function next() { if (PL.cur && !PL.cur.answered) { PL.cur.answered = true; markPart(PL.cur); } PL.i++; showItem(); }
 function endSession() {
-  dropSession(PL.resumeKey); const rb = $('#pl-report'); if (rb) rb.hidden = true;
+  dropSession(PL.resumeKey); const rb = $('#pl-report'); if (rb) rb.hidden = true; const sk = $('#pl-skip'); if (sk) sk.hidden = true;
   track('se', { k: PL.resumeKey, n: PL.total, ok: PL.stats.ok, bad: PL.stats.bad, al: PL.stats.almost, s: Math.round((Date.now() - PL.started) / 1000) }); flushAn();
   const mins = Math.max(1, Math.round((Date.now() - PL.started) / 60000));
   if (PL.onEnd) PL.onEnd();
@@ -1091,6 +1117,7 @@ function closeCheat() { $('#pl-cheat').hidden = true; $('#pl-scrim').hidden = tr
 const AN = { q: [], t: null, route: null, lastAct: 0 };
 function track(e, o) {
   if (!CLOUD || !UID) return;
+  if (e !== 'err' && testOn()) return;
   try {
     const ev = Object.assign({ e, t: Date.now() }, o || {});
     Object.keys(ev).forEach(k => { const v = ev[k]; if (v === undefined || v === null || v === '') delete ev[k]; else if (typeof v === 'string' && v.length > 160) ev[k] = v.slice(0, 160); });
@@ -2495,7 +2522,7 @@ function trainerMax() {
   return m;
 }
 /** уроки для тренажера: граматика до trainerMax(), лексика — лише початі */
-const trainerLessons = () => { const m = trainerMax(); return Object.values(C.lessons).filter(X => X.track === 'g' ? X.num <= m : X.days.some(d => isDone(X, d))); };
+const trainerLessons = () => { if (testOn()) return Object.values(C.lessons).filter(X => X.track === 'g' || X.track === 'v'); const m = trainerMax(); return Object.values(C.lessons).filter(X => X.track === 'g' ? X.num <= m : X.days.some(d => isDone(X, d))); };
 /** час відкривається з уроку, де його вчать: минулий — з 5-го, майбутній — з 20-го */
 const TENSE_FROM = { pres: 1, past: 5, fut: 20 };
 /** модулі тренажера форм. src: 'cases' | 'verb:pres' | 'verb:past' | 'drill' (L.drill[m]) */
@@ -3581,6 +3608,15 @@ VIEWS.more = main => {
       h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px' }, h('span', null, 'Повтор помилок у кінці сесії: ', h('b', null, retryOn() ? 'увімкнено' : 'вимкнено')), h('span', { class: 'tiny muted' }, retryOn() ? 'Неправильну відповідь повториш у кінці сесії; правильно — і вона не піде в «Помилки».' : 'Неправильні відповіді одразу йдуть у розділ «Помилки».')),
         h('button', { class: 'btn ghost small', onclick: () => { S.settings.retry = !retryOn(); S.news = Object.assign({}, S.news, { retry: S.news && S.news.retry || today() }); save(); render(); } }, retryOn() ? 'Вимкнути' : 'Увімкнути')),
       h('div', { class: 'spread wrap' }, h('span', null, 'Тема'), h('div', { class: 'row', style: 'gap:6px' }, [['light', 'Світла'], ['dark', 'Темна'], ['auto', 'Як у системі']].map(([v, l]) => h('button', { class: 'chip' + (themePref() === v ? ' on' : ''), 'aria-pressed': themePref() === v ? 'true' : 'false', onclick: () => setTheme(v) }, l))))),
+    isAdmin() ? h('div', { class: 'card' + (testOn() ? ' testcard' : '') }, h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('h3', null, 'Тестовий режим'),
+      h('span', { class: 'small muted' }, 'Для швидкого перегляду оновлених уроків. Видно лише адміну, діє лише на цьому пристрої.')),
+      h('button', { class: 'btn small' + (testOn() ? '' : ' ghost'), type: 'button', onclick: () => testOn() ? setTest(false) : dialog('Увімкнути тестовий режим?', h('ul', { class: 'small', style: 'margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px' },
+        h('li', null, 'Пройдені дні, картки, помилки, вогник і «Мій прогрес» не змінюються.'),
+        h('li', null, 'Аналітика не пишеться, у сесіях є кнопка «Пропустити».'),
+        h('li', null, 'Усі тренажери, сценки й контрольні відкриті.'),
+        h('li', null, 'Зміни налаштувань у цьому режимі теж не збережуться.'),
+        h('li', null, 'Після вимкнення сторінка перезавантажиться, і все повернеться як було.')),
+        [['Скасувати', () => { }, 'ghost'], ['Увімкнути', () => setTest(true)]]) }, testOn() ? 'Вимкнути' : 'Увімкнути'))) : null,
     notifyCard(),
     aiSettingsCard(),
     CLOUD && isAdmin() && othersAll(true).length ? h('div', { class: 'card' }, h('h3', null, 'Сховані вогники'), h('p', { class: 'small muted' }, 'Видно лише тобі. На головній їх немає.'),
@@ -3665,7 +3701,7 @@ function ntAdopt(r) {
 }
 let ntBusy = false;
 function ntSync(now) {
-  if (!(CLOUD && UID && window.Cloud && window.Cloud.saveNotify && NT.loaded)) return;
+  if (!(CLOUD && UID && window.Cloud && window.Cloud.saveNotify && NT.loaded) || testOn()) return;
   clearTimeout(ntT); ntT = setTimeout(async () => {
     if (ntBusy) { ntSync(); return; }
     /* нічого не змінилось — не читаємо й не пишемо (раніше кожна відповідь у сесії давала зайве читання) */
@@ -4018,7 +4054,7 @@ function rvInfo(b) {
   let r = S.review && typeof S.review === 'object' ? S.review[b.n] : null;
   if (!r || typeof r !== 'object' || !Number.isFinite(+r.best)) r = null; else r = Object.assign({}, r, { best: Math.round(+r.best), tries: +r.tries || 1 });
   const byCourse = rvByCourse(b);
-  const open = !missing && (byCourse || done >= total);
+  const open = testOn() || (!missing && (byCourse || done >= total));
   return { open, missing, total, done, r, byCourse, status: !open ? 'lock' : !r ? 'open' : (r.best || 0) >= RV_PASS ? 'pass' : 'retry' };
 }
 const rvOk = (t, i) => GRADED.includes(t.t) && (t.t !== 'dict' || canSay());
@@ -4215,8 +4251,8 @@ function exS() {
   if (!S.ex.b1 || typeof S.ex.b1 !== 'object' || Array.isArray(S.ex.b1)) S.ex.b1 = {};
   return S.ex;
 }
-const exKey = id => 'ex.' + PROFILE + '.' + id;
-const exLastKey = id => 'exlast.' + PROFILE + '.' + id;
+const exKey = id => (testOn() ? 'ex.T.' : 'ex.') + PROFILE + '.' + id;
+const exLastKey = id => (testOn() ? 'exlast.T.' : 'exlast.') + PROFILE + '.' + id;
 function exSaved(id) { const v = Store.get(exKey(id), null); return v && v.v === 1 && v.id === id && !v.fin && Date.now() - (v.at || 0) < 30 * 864e5 ? v : null; }
 /** завершена спроба (fin) лежить окремо: її підсумок і відповіді можна переглянути пізніше */
 function exPut(st) { st.at = Date.now(); Store.set(st.fin ? exLastKey(st.id) : exKey(st.id), st); }
@@ -4305,7 +4341,7 @@ function exTop(title, sub, right) {
 function exFoot(...kids) { return h('div', { class: 'ex-foot' }, h('div', { class: 'in' }, kids)); }
 function exFrame(top, body, foot, extra) {
   const e = exEl(); const sc = h('div', { class: 'ex-body' }, body);
-  e.replaceChildren(top, extra || null, sc, foot || null); exShow(); return sc;
+  e.replaceChildren(top, extra || null, testOn() ? h('div', { class: 'testline' }, 'Тестовий режим: результат не збережеться') : null, sc, foot || null); exShow(); return sc;
 }
 /** абзац тексту з пропусками «(1) ___» → позначка з наскрізним номером питання */
 const exGapP = (t, base) => h('p', null, ...String(t).split(/(\(\d+\) ___)/).map(x => /^\(\d+\) ___$/.test(x) ? h('span', { class: 'gap' }, String(base + parseInt(x.slice(1), 10))) : x));
@@ -4888,7 +4924,7 @@ async function applyUpdate(btn) {
   track('upd', { a: 'apply', to: UPD.ready });
   try { localStorage.setItem('sk.updFrom', APP_VERSION); } catch (e) { }
   /* усе незбережене — в чергу бази (вона переживає перезавантаження) і в цей браузер */
-  try { if (PROFILE && S) Store.set('p.' + PROFILE, S); if (cloudT) pushCloud(); if (SLOT_Q.size) slotFlush(); flushAn(); } catch (e) { }
+  try { if (PROFILE && S && !testOn()) Store.set('p.' + PROFILE, S); if (cloudT) pushCloud(); if (SLOT_Q.size) slotFlush(); flushAn(); } catch (e) { }
   let gone = false; const go = () => { if (!gone) { gone = true; location.reload(); } };
   try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) reg.update().catch(() => { }); } catch (e) { }
   setTimeout(go, 1200);
@@ -6059,7 +6095,7 @@ async function cloudBoot() {
         let st; try { st = Object.assign(newState(), JSON.parse(d.json)); } catch (e) { return; }
         if (p2 !== PROFILE) { OTHER[p2] = st; ntSync(); return; }
         if (d.id !== UID) return;
-        const before = progressSig(S); S = mergeState(S, st); Store.set('p.' + PROFILE, S); if (S.texts && S.texts.length) txAdopt();
+        const before = progressSig(S); S = mergeState(S, st); if (!testOn()) Store.set('p.' + PROFILE, S); if (S.texts && S.texts.length) txAdopt();
         if (progressSig(S) !== before) changed = true;
         if (progressSig(S) !== progressSig(st)) { clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 1500); }
       });

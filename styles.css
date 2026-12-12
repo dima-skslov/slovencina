@@ -923,3 +923,10 @@ a.scn:hover{border-color:var(--ok-b)}
 .ex-dia{position:sticky;bottom:0;background:var(--card);padding:6px 0 2px;z-index:2}
 .ex-q .yours{align-items:center}
 #exam .mfix{margin:0}
+/* тестовий режим (адмін) */
+.testbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--orange-l);color:var(--orange-ink);border-radius:14px;padding:8px 12px;font-size:14px;margin:0 auto 12px;max-width:1100px}
+.testbar .btn{min-height:36px}
+.testcard{border-color:var(--orange)}
+#player.testmode .pl-top{box-shadow:inset 0 -3px 0 var(--orange)}
+#pl-skip{white-space:nowrap;flex:none}
+.testline{background:var(--orange-l);color:var(--orange-ink);font-size:13px;font-weight:800;text-align:center;padding:4px 10px}
