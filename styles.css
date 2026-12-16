@@ -930,3 +930,9 @@ a.scn:hover{border-color:var(--ok-b)}
 #player.testmode .pl-top{box-shadow:inset 0 -3px 0 var(--orange)}
 #pl-skip{white-space:nowrap;flex:none}
 .testline{background:var(--orange-l);color:var(--orange-ink);font-size:13px;font-weight:800;text-align:center;padding:4px 10px}
+#pl-skip{display:inline-flex;align-items:center;gap:6px}
+#pl-skip .svgi svg{width:16px;height:16px;display:block}
+@media (max-width:520px){#pl-skip{padding:0 10px;min-width:40px}#pl-skip .lbl{display:none}}
+/* сітка номерів уроків: число завжди в один рядок */
+.numgrid button{padding:0;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:16px;line-height:1}
+@media (max-width:360px){.numgrid{grid-template-columns:repeat(5,minmax(0,1fr))}}

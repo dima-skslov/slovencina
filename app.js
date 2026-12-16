@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.15.0 (12.12.2026)';
+const APP_VERSION = '4.15.2 (16.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -867,7 +867,7 @@ function startSession(opts) {
 }
 function testSkipBtn() {
   let b = $('#pl-skip');
-  if (!b) { b = h('button', { class: 'btn ghost small', id: 'pl-skip', type: 'button', title: 'Тестовий режим: перейти до наступного завдання' }, 'Пропустити'); b.onclick = () => { if (!PL.items || PL.i >= PL.items.length) return; stopSpeech(); closeCheat(); if ($('#dlg')) closeDialog(); next(); }; $('#pl-count').after(b); }
+  if (!b) { b = h('button', { class: 'btn ghost small', id: 'pl-skip', type: 'button', title: 'Тестовий режим: перейти до наступного завдання', 'aria-label': 'Пропустити завдання' }, h('span', { class: 'svgi', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l8 7-8 7z"/><path d="M18 5v14"/></svg>' }), h('span', { class: 'lbl' }, 'Пропустити')); b.onclick = () => { if (!PL.items || PL.i >= PL.items.length) return; stopSpeech(); closeCheat(); if ($('#dlg')) closeDialog(); next(); }; $('#pl-count').after(b); }
   b.hidden = !testOn(); $('#player').classList.toggle('testmode', testOn());
 }
 function openPlayer() {
@@ -2398,6 +2398,31 @@ function myCardDialog(init, editId) {
     [['Скасувати', () => { }, 'ghost'], [editId ? 'Зберегти' : 'Додати', ok]]);
 }
 /** одноразово (прохання Діми, 28.11.2026): у Діми й Наташі скинути все з уроків після 10-го. Уроки 1–10 не чіпаємо */
+/** урок доповнили новими словами вже після того, як день пройдено: додаємо їх у картки як нові (до 15 за раз) */
+function syncNewCards() {
+  if (!S || !S.cards || !S.done) return 0;
+  /* не більше 15 на день, щоб картки не завалило, якщо доповнених слів багато */
+  const mark = S.news && S.news.snc && S.news.snc.d === today() ? S.news.snc.n || 0 : 0;
+  const cap = 15 - mark; if (cap <= 0) return 0;
+  let n = 0;
+  for (const L of Object.values(C.lessons || {})) {
+    for (const d of L.days || []) {
+      if (n >= cap) break;
+      if (!isDone(L, d)) continue;
+      for (const t of d.tasks || []) {
+        if (t.t !== 'learn') continue;
+        for (const id of t.cards || []) {
+          if (n >= cap) break;
+          const k = L.id + ':' + id, c = (L.cards || []).find(x => x.id === id);
+          if (S.cards[k] || !c || (c.core === false && !extraOn())) continue;
+          S.cards[k] = { b: 0, due: today(), t: Date.now() }; n++;
+        }
+      }
+    }
+  }
+  if (n) { S.news = Object.assign({}, S.news, { snc: { d: today(), n: mark + n } }); save(); toast('Нові слова з доповнених уроків: ' + n + '. Вони вже в картках.'); }
+  return n;
+}
 function cut10() {
   if (!['dima', 'natasha'].includes(PROFILE) || (S.news && S.news.cut10)) return;
   let n = 0;
@@ -6202,7 +6227,7 @@ async function cloudBoot() {
     try { const q = JSON.parse(localStorage.getItem('sk.signFails') || '[]'); q.forEach(x => track('signfail', x)); localStorage.removeItem('sk.signFails'); } catch (e) { }
     const ntP = ntLoad().then(() => { if (ROUTE === 'more') render(); });
     repWatch(); aiWatch();
-    if (remoteOk) cut10();
+    if (remoteOk) { cut10(); syncNewCards(); }
     /* знайомство для нового учасника: один раз, коли ще немає жодного прогресу */
     if (remoteOk && onbNeeded()) Promise.race([ntP, new Promise(r => setTimeout(r, 2500))]).then(() => { if (onbNeeded() && $('#player').hidden) onboarding(); });
     /* «Що нового»: один раз тим, хто вже займався до цієї версії */
