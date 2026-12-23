@@ -966,3 +966,33 @@ a.scn:hover{border-color:var(--ok-b)}
   .grid2.home>.stack{display:contents}
   .grid2.home .fold{order:2}
 }
+
+/* ---------- говоріння й підготовка до тесту (4.17) ---------- */
+.orbox{border:2px solid var(--line);border-radius:22px;padding:18px 14px;background:var(--card);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.orbtn{width:84px;height:84px;border-radius:50%;border:0;border-bottom:5px solid var(--green-d);background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.orbtn[hidden]{display:none}
+.orbtn svg{width:38px;height:38px}
+.orbtn:active{transform:translateY(2px);border-bottom-width:3px}
+.orbtn:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.orbtn.on{background:#D93B2B;border-color:#A82A1C;animation:orpulse 1.6s infinite}
+@keyframes orpulse{0%{box-shadow:0 0 0 0 rgba(217,59,43,.45)}70%{box-shadow:0 0 0 18px rgba(217,59,43,0)}100%{box-shadow:0 0 0 0 rgba(217,59,43,0)}}
+@media (prefers-reduced-motion:reduce){.orbtn.on{animation:none}}
+.orlive{width:100%;max-height:150px;overflow:auto;background:var(--surface);border-radius:14px;padding:12px 14px;text-align:left;line-height:1.5;font-size:17px;overflow-wrap:anywhere}
+.orbox .col{text-align:left}
+.orbox textarea.orta{min-height:120px;width:100%}
+.orbox .off{opacity:.45;pointer-events:none}
+.orpic{width:100%;height:auto;border-radius:18px;border:2px solid var(--line);display:block;background:var(--surface)}
+.orpts{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px}
+.orph{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.orph:first-child{border-top:0}
+.orfix{margin:0;line-height:1.5}.orfix s{color:var(--muted)}
+.orgood{background:var(--green-l);color:var(--green-ink);border-radius:12px;padding:10px 12px}
+.ortopic>.orpic{max-width:640px;align-self:center}
+.ex-in>.orpic{max-width:620px;align-self:center}
+.wkcard{border-color:var(--sel-b)}
+.wkcard .kicker{color:var(--blue-t)}
+.seg.sm button{white-space:nowrap}
+.link.wklink{min-height:0;padding:0;display:inline}
+.prepdoc{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.prepdoc input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--green)}
+.prepdoc>span{display:flex;flex-direction:column;gap:1px;min-width:0}
