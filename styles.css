@@ -936,3 +936,33 @@ a.scn:hover{border-color:var(--ok-b)}
 /* сітка номерів уроків: число завжди в один рядок */
 .numgrid button{padding:0;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:16px;line-height:1}
 @media (max-width:360px){.numgrid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+/* 4.16: порівняння відповіді по словах */
+.wdiff{line-height:1.6}
+.wd-ok{color:inherit}
+.wd-dia,.wd-near{font-weight:900;text-decoration:underline wavy;text-decoration-color:var(--orange);text-underline-offset:4px}
+.wd-bad{font-weight:900;text-decoration:line-through;text-decoration-thickness:2px}
+.wd-miss{font-weight:900;color:var(--orange-t)}
+/* 4.16: «Сьогодні» під вибраний час, частини сесії, згорнуті розділи, «Послухай і відповідай», «Мінімум до заняття» */
+.nw{white-space:nowrap}
+.mins{display:flex;flex-direction:column;gap:8px}
+.mins .chip{flex:1;justify-content:center;min-height:44px;font-size:15px}
+.planh{display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:900;color:var(--muted);padding-top:2px}
+.planrow + .planh{border-top:1px solid var(--line);padding-top:12px;margin-top:2px}
+.okmark{width:30px;height:30px;border-radius:50%;background:var(--green-l);color:var(--green-ink);display:grid;place-items:center;font-weight:900;flex:none}
+.hsec.fold summary{font-size:16px}
+.hsec.fold .hbody{gap:18px}
+.hsec.fold .hbody>.card{box-shadow:none}
+.pausescreen .big{font-size:30px;line-height:1.15}
+.lplay.sm{width:60px;height:60px;border-width:2px;border-bottom-width:4px;flex:none}
+.lplay.sm svg{width:27px;height:27px}
+.audrow{gap:14px;align-items:center}
+.audtext{background:var(--surface);border-radius:14px;padding:12px 14px}
+.aiauto{display:flex;gap:7px;align-items:flex-start}
+.aiauto svg{width:17px;height:17px;flex:none;margin-top:2px}
+.keyrow{flex-direction:column;align-items:stretch;gap:8px}
+@media (max-width:1099px){
+  .grid2.home{display:flex;flex-direction:column;gap:20px}
+  .grid2.home>.stack{display:contents}
+  .grid2.home .fold{order:2}
+}

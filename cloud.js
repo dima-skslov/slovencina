@@ -100,6 +100,8 @@ window.Cloud = {
   saveLesson(L) {
     return setDoc(doc(db, 'lessons', L.id), { json: JSON.stringify(L), track: L.track, num: L.num, title: L.title, schema: 1, updatedBy: auth.currentUser.email, updatedAt: serverTimestamp() });
   },
+  /** один урок — свіжа версія з бази (перед точковою правкою: «Додати до ключа», файл правок) */
+  async loadLesson(id) { const s = await getDoc(doc(db, 'lessons', id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
   async loadProgress(uid) { const s = await getDoc(doc(db, 'progress', uid)); return s.exists() ? s.data() : null; },
   saveProgress(uid, name, state) {
     return setDoc(doc(db, 'progress', uid), { json: JSON.stringify(state), name, email: auth.currentUser.email, updatedAt: serverTimestamp() });
@@ -111,6 +113,12 @@ window.Cloud = {
   /** «Мої тексти»: приватний документ texts/{uid} — правила дозволяють читати й писати лише автору */
   async loadTexts(uid) { const s = await getDoc(doc(db, 'texts', uid)); return s.exists() ? s.data() : null; },
   saveTexts(uid, json) { return setDoc(doc(db, 'texts', uid), { json, email: auth.currentUser.email, updatedAt: serverTimestamp() }); },
+  /** свій прогрес: зміни з інших пристроїв */
+  watchOwn(uid, cb, onErr) { return onSnapshot(doc(db, 'progress', uid), s => cb(s.exists() ? [{ id: s.id, ...s.data() }] : []), onErr); },
+  /** вогники: єдине, що інші учасники бачать одне про одного (плюс перенесення занять від редакторів) */
+  saveStreak(uid, email, json) { return setDoc(doc(db, 'streaks', uid), { json, email: email || auth.currentUser.email, updatedAt: serverTimestamp() }); },
+  watchStreaks(cb, onErr) { return onSnapshot(collection(db, 'streaks'), snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() }))), onErr); },
+  /** лише адмін: прогрес усіх */
   watchProgress(cb, onErr) { return onSnapshot(collection(db, 'progress'), snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() }))), onErr); }
 };
 window.dispatchEvent(new Event('cloud-ready'));
