@@ -996,3 +996,25 @@ a.scn:hover{border-color:var(--ok-b)}
 .prepdoc{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
 .prepdoc input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--green)}
 .prepdoc>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+
+.orlev{display:flex;align-items:center;justify-content:center;gap:5px;height:44px;width:100%}
+.orlev[hidden]{display:none}
+.orlev i{width:7px;height:6px;border-radius:4px;background:var(--green);transition:height .1s linear}
+.orlev.low i{background:var(--line2)}
+.orspin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line2);border-top-color:var(--green);animation:orspin .9s linear infinite}
+.orspin[hidden]{display:none}
+@keyframes orspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.orspin{animation-duration:3s}.orlev i{transition:none}}
+
+/* ---------- конструктор уроку (4.18) ---------- */
+.bldsteps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.bldsteps button{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:6px 2px;font:inherit;font-size:13px;font-weight:800;color:var(--muted);cursor:pointer;border-radius:12px}
+.bldsteps button span{width:30px;height:30px;border-radius:50%;background:var(--chip);display:flex;align-items:center;justify-content:center;font-weight:900}
+.bldsteps button.on{color:var(--ink)}.bldsteps button.on span{background:var(--green);color:#fff}
+.bldsteps button.done span{background:var(--green-l);color:var(--green-ink)}
+.bldsteps button:disabled{cursor:default}
+.bldw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 250px;gap:6px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.bldw .txt{min-height:40px;padding:7px 10px;font-size:15px}
+.bldw select.txt{padding:7px 6px;width:92px;flex:none}
+.bldl{flex-direction:column;align-items:stretch;gap:4px}
+@media (max-width:640px){.bldw{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bldw>.row{grid-column:1/-1}}
