@@ -1023,6 +1023,10 @@ a.scn:hover{border-color:var(--ok-b)}
 .scn .em svg{width:22px;height:22px}
 .bub.ai .spk{display:inline-flex;vertical-align:middle;margin:-10px -6px -10px 2px}
 
+.chip.myw{display:inline-flex;align-items:center;gap:2px;padding-right:2px;font-size:15px}
+.mywx{border:0;background:none;color:var(--muted);min-width:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border-radius:8px}
+.mywx svg{width:14px;height:14px}
+
 /* ---------- темна тема: площини й кнопки (наприкінці файлу, щоб діяло на всі блоки; стани з двома класами лишаються сильнішими) ---------- */
 :where(:root[data-theme="dark"]) .card,:where(:root[data-theme="dark"]) .hsec,:where(:root[data-theme="dark"]) .msec,:where(:root[data-theme="dark"]) .stat,:where(:root[data-theme="dark"]) .rep,:where(:root[data-theme="dark"]) .orbox,:where(:root[data-theme="dark"]) .ex-q,:where(:root[data-theme="dark"]) .onb-card,:where(:root[data-theme="dark"]) .rvsum .t,:where(:root[data-theme="dark"]) .flash{background:var(--card);border-color:var(--edge)}
 :where(:root[data-theme="dark"]) .card.raised{box-shadow:0 4px 0 var(--edge-b)}
