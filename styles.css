@@ -947,6 +947,7 @@ a.scn:hover{border-color:var(--ok-b)}
 .audtext{background:var(--surface);border-radius:14px;padding:12px 14px}
 .aiauto{display:flex;gap:7px;align-items:flex-start}
 .aiauto svg{width:17px;height:17px;flex:none;margin-top:2px}
+.aiauto .why{font-weight:600}
 .keyrow{flex-direction:column;align-items:stretch;gap:8px}
 @media (max-width:1099px){
   .grid2.home{display:flex;flex-direction:column;gap:20px}

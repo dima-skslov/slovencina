@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.21.0 (25.12.2026)';
+const APP_VERSION = '4.21.1 (25.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -274,6 +274,17 @@ const progressSig = st => Object.values(st.review || {}).reduce((x, r) => x + ((
 /* ---------- тестовий режим (лише адмін, на цьому пристрої): прогрес не зберігається ні тут, ні в базі,
    в аналітику йдуть лише витрачені токени ШІ, усе відкрито, у сесії є «Пропустити». Вимкнення перезавантажує сторінку — зміни зникають ---------- */
 const testOn = () => !!PROFILE && isAdmin() && Store.get('test.' + PROFILE, false) === true;
+/* ---------- «Спробувати» (до збереження уроку й у конструкторі): уся проба йде на копії прогресу. Не зберігається нічого:
+   ні місце в сесії, ні картки, ні помилки, ні пройдені дні. Після виходу прогрес такий самий, як був ---------- */
+let TRY = null;
+const noSave = () => !!TRY || testOn();
+function tryRun(fn) {
+  if (TRY) tryEnd(); if (cloudT) pushCloud(); /* справжні зміни — у базу ще до проби */
+  TRY = { s: S, y: window.scrollY, my: $('#main').scrollTop, open: true }; S = clone(S);
+  try { fn(); } finally { if (TRY) TRY.open = false; }
+  if ($('#player').hidden) tryEnd();
+}
+function tryEnd() { if (TRY) { S = TRY.s; TRY = null; pubSync(); ntSync(); } }
 function setTest(on) {
   if (on) {
     save(); if (cloudT) pushCloud(); if (SLOT_Q.size) slotFlush(); flushAn();
@@ -288,13 +299,13 @@ function testBar() {
     h('button', { class: 'btn ghost small', type: 'button', onclick: () => setTest(false) }, 'Вимкнути'));
 }
 function save() {
-  if (testOn()) return;
+  if (noSave()) return;
   S.rev = Date.now(); Store.set('p.' + PROFILE, S);
   if (CLOUD && UID && window.Cloud) { clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 1500); ntSync(); }
 }
 function pushCloud() {
   clearTimeout(cloudT); cloudT = null;
-  if (testOn()) return;
+  if (noSave()) return;
   if (!(CLOUD && UID && window.Cloud)) return;
   let size = 0; try { size = JSON.stringify(S).length; } catch (e) { }
   if (size > 880000) { SYNC = { state: 'err', err: 'прогрес завеликий для бази (' + Math.round(size / 1000) + ' КБ)', at: new Date().toLocaleTimeString('uk-UA') }; if (!pushCloud.warned) { pushCloud.warned = true; toast('Прогрес не зберігся в хмарі: він завеликий. Напиши Дімі.'); track('sync', { big: size }); } return; }
@@ -362,8 +373,8 @@ function pubDoc(st, key) {
 }
 let PUB_LAST = '', pubT = null;
 function pubSync(now) {
-  if (!(CLOUD && UID && window.Cloud && window.Cloud.saveStreak) || testOn() || isViewer()) return;
-  clearTimeout(pubT); pubT = setTimeout(() => { const j = JSON.stringify(pubDoc(S, PROFILE)); if (j === PUB_LAST) return; window.Cloud.saveStreak(UID, window.Cloud.email, j).then(() => { PUB_LAST = j; }, () => { }); }, now ? 0 : 2500);
+  if (!(CLOUD && UID && window.Cloud && window.Cloud.saveStreak) || noSave() || isViewer()) return;
+  clearTimeout(pubT); pubT = setTimeout(() => { if (TRY) return; const j = JSON.stringify(pubDoc(S, PROFILE)); if (j === PUB_LAST) return; window.Cloud.saveStreak(UID, window.Cloud.email, j).then(() => { PUB_LAST = j; }, () => { }); }, now ? 0 : 2500);
 }
 /** адмін виправив дні людини: оновлюємо вогник, який бачать інші */
 function pubFor(key, email) {
@@ -1035,6 +1046,7 @@ function cheatFor(it) {
 const PL = { items: [], i: 0, parts: [], done: 0, total: 0, stats: { ok: 0, bad: 0, almost: 0 }, onEnd: null, cur: null, title: '', started: 0, retried: new Set() };
 
 function startSession(opts) {
+  if (TRY && !TRY.open) tryEnd();
   const parts = (opts.parts || []).filter(p => p && p.items && p.items.length);
   PL.items = []; PL.parts = parts;
   parts.forEach((p, pi) => { p.left = p.items.length; p.items.forEach(it => { it.part = pi; PL.items.push(it); }); });
@@ -1055,10 +1067,10 @@ function openPlayer() {
   $('#player').hidden = false; document.body.style.overflow = 'hidden'; document.documentElement.style.overscrollBehavior = 'none';
   plHistPush();
 }
-function closePlayer(after) { stopSpeech(); audFlush(); if (PL.items && PL.i < PL.items.length && PL.total && PL.items[PL.i].type !== 'pause') track('sx', { k: PL.resumeKey, i: PL.done, n: PL.total, s: Math.round((Date.now() - PL.started) / 1000) }); $('#player').hidden = true; document.body.style.overflow = ''; document.documentElement.style.overscrollBehavior = ''; closeCheat(); render(); plHistPop(after); setTimeout(showUpdate, 400); }
+function closePlayer(after) { stopSpeech(); audFlush(); if (PL.items && PL.i < PL.items.length && PL.total && PL.items[PL.i].type !== 'pause') track('sx', { k: PL.resumeKey, i: PL.done, n: PL.total, s: Math.round((Date.now() - PL.started) / 1000) }); $('#player').hidden = true; document.body.style.overflow = ''; document.documentElement.style.overscrollBehavior = ''; closeCheat(); const T = TRY; tryEnd(); render(); if (T) { const back = () => { $('#main').scrollTop = T.my; window.scrollTo(0, T.y); }; back(); setTimeout(back, 60); } plHistPop(after); setTimeout(showUpdate, 400); }
 function askExit() {
   const saved = PL.i < PL.items.length;
-  dialog('Вийти з сесії?', h('p', null, saved ? (() => { const s = segOf(PL.items, PL.i); return 'Прогрес збережено: наступного разу продовжиш з ' + Math.min(s.done + 1, s.total) + '-го завдання з ' + s.total + (s.n > 1 ? ' (частина ' + s.p + ')' : '') + '.'; })() : 'Сесію завершено.'), [['Продовжити', () => { }, 'ghost'], ['Вийти', () => { closePlayer(); }, 'orange']]);
+  dialog(TRY ? 'Вийти з проби?' : 'Вийти з сесії?', h('p', null, TRY ? 'Це проба: нічого не збережеться.' : testOn() ? 'Тестовий режим: прогрес не збережеться.' : saved ? (() => { const s = segOf(PL.items, PL.i); return 'Прогрес збережено: наступного разу продовжиш з ' + Math.min(s.done + 1, s.total) + '-го завдання з ' + s.total + (s.n > 1 ? ' (частина ' + s.p + ')' : '') + '.'; })() : 'Сесію завершено.'), [['Продовжити', () => { }, 'ghost'], ['Вийти', () => { closePlayer(); }, 'orange']]);
 }
 /* Жест «назад» на телефоні (свайп від краю) не закриває застосунок, а питає, чи вийти з сесії */
 let PL_HIST = false, POP_CB = null;
@@ -1096,9 +1108,10 @@ const slotId = k => {
   let hs = 5381; for (const c of s) hs = ((hs * 33) ^ c.charCodeAt(0)) >>> 0;
   return s.slice(0, 52) + '-' + hs.toString(36);
 };
-const slotOk = v => v && v.v === 1 && !v.gone && Array.isArray(v.items) && v.i < v.items.length && Date.now() - v.at < SLOT_TTL;
+const slotLes = v => { const m = /^([gv]\d\d):/.exec(v.resumeKey || ''); return !m || !!C.lessons[m[1]]; };
+const slotOk = v => v && v.v === 1 && !v.gone && slotLes(v) && Array.isArray(v.items) && v.i < v.items.length && Date.now() - v.at < SLOT_TTL;
 function snapSession() {
-  if (testOn()) return;
+  if (noSave()) return;
   if (!PROFILE || !PL.resumeKey || !PL.items.length || PL.i >= PL.items.length) return;
   try {
     const ser = it => { const o = {}; Object.keys(it).forEach(k => { const v = it[k]; if (typeof v !== 'function') o[k] = k === 'L' ? (v ? v.id : null) : v; }); return o; };
@@ -1115,7 +1128,7 @@ function savedSession(key) {
 }
 const savedList = () => Object.values(slotsGet()).filter(slotOk).sort((x, y) => y.at - x.at);
 function dropSession(key) {
-  if (!PROFILE || !key || testOn()) return;
+  if (!PROFILE || !key || noSave()) return;
   const sl = slotsGet(); sl[key] = { v: 1, gone: true, at: Date.now(), resumeKey: key }; slotsSet(sl); slotQueue(key, true);
 }
 let SLOT_Q = new Set(), slotT = null, slotPullAt = 0;
@@ -1139,6 +1152,7 @@ async function slotPull(force) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (slotT) slotFlush(); } else if ($('#player').hidden) slotPull(); });
 function resumeSession(s, skipPause) {
+  if (TRY) tryEnd();
   s = s || savedSession(); if (!s) return false;
   const items = s.items.map(o => Object.assign({}, o, { L: o.L === 'my' ? myLesson() : o.L ? C.lessons[o.L] || null : null }));
   if (items.some((it, k) => s.items[k].L && !it.L)) { dropSession(s.resumeKey); toast('Урок змінився, сесію почато заново'); return false; }
@@ -1268,7 +1282,7 @@ function markPart(it) {
 function next() { if (PL.ended) return; if (PL.shownAt) PL.act = (PL.act || 0) + Math.min(120, (Date.now() - PL.shownAt) / 1000); if (PL.cur && !PL.cur.answered) { PL.cur.answered = true; markPart(PL.cur); } PL.i++; showItem(); }
 /** темп: у скільки разів твій час відрізняється від середнього (для чесної оцінки «≈ N хв») */
 function tempoAdd(sec, items) {
-  if (testOn() || PL.exam) return; const its = items.filter(x => x.answered && !x.retry && !x.again && x.type !== 'pause'); if (its.length < 8) return;
+  if (noSave() || PL.exam) return; const its = items.filter(x => x.answered && !x.retry && !x.again && x.type !== 'pause'); if (its.length < 8) return;
   const base = its.reduce((n, x) => n + itemSec(x), 0), r = Math.max(0.5, Math.min(2, sec / Math.max(30, base))), t = S.tempo && Number.isFinite(S.tempo.r) ? S.tempo : null;
   S.tempo = { r: Math.round((t ? t.r * 0.75 + r * 0.25 : 0.75 + r * 0.25) * 100) / 100, n: ((t && t.n) || 0) + 1 };
 }
@@ -1287,6 +1301,10 @@ function endSession() {
   const graded = PL.stats.ok + PL.stats.bad + PL.stats.almost;
   setTimeout(() => sfx('done'), 150);
   if (PL.rvn) { rvEnd(mins); return; }
+  if (TRY) {
+    $('#pl-body').replaceChildren(h('div', { class: 'pl-inner endscreen' }, h('div', { class: 'big' }, 'Готово!'), h('h2', null, PL.title), graded ? h('p', { class: 'b' }, 'Правильно ' + PL.stats.ok + ' з ' + graded + (PL.stats.almost ? ' · майже: ' + PL.stats.almost : '')) : null, h('p', { class: 'muted' }, 'Це була проба: прогрес, картки й «Помилки» не змінилися.')));
+    setFoot({ label: 'До уроку', fn: () => { closePlayer(); } }); return;
+  }
   $('#pl-body').replaceChildren(h('div', { class: 'pl-inner endscreen' },
     h('div', { class: 'big' }, 'Готово!'),
     h('h2', null, PL.title || 'Сесію завершено'),
@@ -1319,6 +1337,7 @@ function track(e, o) {
     /* тестовий режим: з усього пишемо лише витрачені токени */
     if (e !== 'ai' || !o || !(o.i || o.o)) return; e = 'ait'; o = { k: o.k, i: o.i, o: o.o, m: o.m, pv: o.pv };
   }
+  if (TRY && e !== 'ai' && e !== 'ait' && e !== 'err') return; /* проба дня: у статистику йдуть лише токени */
   try {
     const ev = Object.assign({ e, t: Date.now() }, o || {});
     Object.keys(ev).forEach(k => { const v = ev[k]; if (v === undefined || v === null || v === '') delete ev[k]; else if (typeof v === 'string' && v.length > 160) ev[k] = v.slice(0, 160); });
@@ -2551,9 +2570,9 @@ function todayMore() {
 }
 /** день уроку; на початку — до 10 карток, що вже чекають, щоб борг не ріс, навіть коли «Сьогодні» не запускають */
 function startDay(L, d) {
-  const sv = savedSession(dayKey(L, d)); if (sv && resumeSession(sv)) return;
+  if (!TRY) { const sv = savedSession(dayKey(L, d)); if (sv && resumeSession(sv)) return; }
   const t = (L.track === 'g' ? 'Граматика' : 'Лексика') + ' · урок ' + L.num + ', день ' + d.n;
-  const due = C.lessons[L.id] === L && !nbOn() ? dueCards() : [], cards = due.length >= 3 ? flashItems(pickCards(due, Math.min(10, due.length))) : [];
+  const due = !TRY && C.lessons[L.id] === L && !nbOn() ? dueCards() : [], cards = due.length >= 3 ? flashItems(pickCards(due, Math.min(10, due.length))) : [];
   startSession({ title: t, label: t, resumeKey: dayKey(L, d), parts: [{ items: cards }, { key: dayKey(L, d), items: dayItems(L, d) }] });
 }
 
@@ -4250,15 +4269,16 @@ function ntAdopt(r) {
 }
 let ntBusy = false;
 function ntSync(now) {
-  if (!(CLOUD && UID && window.Cloud && window.Cloud.saveNotify && NT.loaded) || testOn()) return;
+  if (!(CLOUD && UID && window.Cloud && window.Cloud.saveNotify && NT.loaded) || noSave()) return;
   clearTimeout(ntT); ntT = setTimeout(async () => {
+    if (TRY) return;
     if (ntBusy) { ntSync(); return; }
     /* нічого не змінилось — не читаємо й не пишемо (раніше кожна відповідь у сесії давала зайве читання) */
     if (!now && JSON.stringify(ntDoc()) === NT_LAST) return;
     ntBusy = true;
     try {
       try { const d = await window.Cloud.loadNotify(UID); if (d && d.json && d.json !== NT_LAST) { ntAdopt(JSON.parse(d.json)); Store.set('nt.' + PROFILE, NT); } } catch (e) { /* офлайн — пишемо як є */ }
-      const json = JSON.stringify(ntDoc());
+      const json = TRY ? NT_LAST : JSON.stringify(ntDoc());
       if (json !== NT_LAST) { await window.Cloud.saveNotify(UID, json); NT_LAST = json; }
     } catch (e) { toast('Налаштування сповіщень не збереглися: ' + (e.code || e.message)); }
     ntBusy = false;
@@ -4394,8 +4414,8 @@ function aiExplainBtn(it, res) {
     const j = await aiCall('explain', { bld: bld ? 1 : 0, q: t.q || (bld ? 'Склади речення з готових слів у правильному порядку' : ''), sk: bare(t.sk || ''), uk: t.uk || t.ukq || '', ans: String(ans), user: String(it._user || '') });
     const host = $('#pl-body'); if (!host || PL.cur !== it) return;
     const box = aiBox(h('div', { class: 'small', style: 'white-space:pre-wrap' }, rich(noPunct(j.out))));
-    (host.querySelector('.pl-inner') || host).append(box); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); b.remove();
-  }, 'link small aib');
+    (host.querySelector('.pl-inner') || host).append(box); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); b.remove(); it._expl = 1;
+  }, 'link small aib aiexp');
 }
 /** чи схожа відповідь на переклад (а не випадковий набір): тоді ШІ перевіряє її сам, без натискання */
 function aiAutoOk(val, answers) {
@@ -4405,14 +4425,16 @@ function aiAutoOk(val, answers) {
 /** «Не зовсім» у перекладі: ШІ одразу дивиться, чи твій варіант теж правильний. Так — зараховує; до ключа додає лише редактор */
 async function aiAutoJudge(it, val) {
   const fb = $('#pl-foot .fb'); if (!fb) return;
+  /* ШІ сам пояснить, чому варіант не підходить, тож «Пояснити» ховаємо; повернемо, якщо він не відповість */
+  const exb = fb.querySelector('.aiexp'); if (exb) exb.hidden = true;
   const box = h('div', { class: 'small aiauto', role: 'status' }, icon('spark'), h('span', null, 'ШІ дивиться, чи твій варіант теж правильний…')); { const act = fb.querySelector('.fbact'); if (act) fb.insertBefore(box, act); else fb.append(box); }
-  let j = null; try { j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [it.task.sk].concat(it.task.alt || []).filter(Boolean), user: val }); } catch (e) { if (box.isConnected) box.replaceWith(ownRightBtn(it, val)); return; }
-  const ok = !!(j.out && j.out.ok), why = String((j.out && j.out.why) || '');
+  let j = null; try { j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [it.task.sk].concat(it.task.alt || []).filter(Boolean), user: val }); } catch (e) { if (exb) exb.hidden = false; if (box.isConnected) box.replaceWith(ownRightBtn(it, val)); return; }
+  const ok = !!(j.out && j.out.ok), why = noPunct((j.out && j.out.why) || ''); if (exb) { if (ok || why) exb.remove(); else exb.hidden = false; }
   if (ok && !it._own) { it._own = true; ownAccept(it, val); if (!box.isConnected) { toast('Твій переклад теж правильний, зараховано: «' + val.trim().slice(0, 60) + '»'); return; } }
   if (!box.isConnected) return;
   if (ok) fbFlip(it);
   box.classList.add(ok ? 'ok' : 'no');
-  box.replaceChildren(icon('spark'), h('span', null, h('b', null, ok ? 'ШІ: схоже на правильне, зараховано. ' : 'ШІ: так не можна. '), why ? rich(why) : null, ok && canEdit() ? h('span', null, ' ', keyBtn(it, val)) : null));
+  box.replaceChildren(icon('spark'), h('span', null, h('b', null, ok ? 'ШІ: схоже на правильне, зараховано. ' : 'ШІ: так не можна. '), why ? h('span', { class: 'why' }, rich(why)) : null, ok && canEdit() ? h('span', null, ' ', keyBtn(it, val)) : null));
 }
 /* ---------- «Додати до ключа»: редактор додає правильний варіант у сам урок, і далі його приймають у всіх ---------- */
 /** де лежить ключ завдання: функція (урок) → масив варіантів */
@@ -4513,7 +4535,8 @@ function patchCard(P, out) {
 function aiJudgeBtn(it, val) {
   return aiButton('Перевірити мій варіант · ШІ', async b => {
     const j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [it.task.sk].concat(it.task.alt || []).filter(Boolean), user: val });
-    const ok = !!(j.out && j.out.ok), why = String((j.out && j.out.why) || '');
+    const ok = !!(j.out && j.out.ok), why = !(j.out && j.out.ok) && it._expl ? '' : noPunct((j.out && j.out.why) || ''); /* пояснення вже є на екрані — друге не потрібне */
+    if (ok || why) document.querySelectorAll('#pl-foot .aiexp').forEach(x => x.remove());
     if (ok && PL.cur === it && !it._own) { it._own = true; ownAccept(it, val); fbFlip(it); }
     const host = $('#pl-body'); if (!host || PL.cur !== it) return;
     const box = aiBox(h('div', { class: 'small b', style: 'color:' + (ok ? 'var(--green-t)' : 'var(--orange-ink)') }, ok ? '✓ Твій варіант правильний — зараховано.' : '✗ Так не можна.'), why ? h('div', { class: 'small' }, rich(why)) : null, ok && canEdit() ? keyBtn(it, val) : null);
@@ -6066,7 +6089,7 @@ async function applyUpdate(btn) {
   track('upd', { a: 'apply', to: UPD.ready });
   try { localStorage.setItem('sk.updFrom', APP_VERSION); } catch (e) { }
   /* усе незбережене — в чергу бази (вона переживає перезавантаження) і в цей браузер */
-  try { if (PROFILE && S && !testOn()) Store.set('p.' + PROFILE, S); if (cloudT) pushCloud(); if (SLOT_Q.size) slotFlush(); flushAn(); } catch (e) { }
+  try { if (PROFILE && S && !noSave()) Store.set('p.' + PROFILE, S); if (cloudT) pushCloud(); if (SLOT_Q.size) slotFlush(); flushAn(); } catch (e) { }
   let gone = false; const go = () => { if (!gone) { gone = true; location.reload(); } };
   try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) reg.update().catch(() => { }); } catch (e) { }
   setTimeout(go, 1200);
@@ -7066,30 +7089,34 @@ VIEWS.people = main => {
       h('li', null, h('b', null, 'Учень: '), 'навчання й заняття курсу (картка заняття, розминка, нагадування). Бачить вогники учнів, редакторів і адміна.'),
       h('li', null, h('b', null, 'Глядач: '), 'навчання без занять курсу. Бачить вогники всіх, крім інших глядачів; його вогник бачить лише адмін.')))));
 };
+/** що лежить на сторінці «Додати урок»: { txt, ok } — текст і чи його перевірено, { pf } — файл правок, { list } — кілька файлів */
+let ADD = null;
 VIEWS.add = main => {
   if (CLOUD && !canEdit()) { main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Додати урок'), h('p', { class: 'muted' }, 'Уроки додає Діма.'))); return; }
   const ta = h('textarea', { class: 'txt', id: 'lessonjson', 'data-big': '1', spellcheck: 'false', placeholder: 'Встав сюди відповідь Claude з JSON уроку…', style: 'min-height:180px;font-family:monospace;font-size:14px' });
   const file = h('input', { type: 'file', accept: '.json,application/json,text/plain', id: 'lessonfile', multiple: true });
-  const out = h('div', { class: 'col' });
+  const out = h('div', { class: 'col' }), saveL = L => saveLessonEverywhere(L).then(x => { ADD = null; return x; });
+  ta.addEventListener('input', () => { ADD = ta.value.trim() ? { txt: ta.value } : null; });
   file.addEventListener('change', () => {
     const fs = [...file.files]; if (!fs.length) return;
     const vA = L => { try { return L && typeof L === 'object' ? validateAny(L) : ['не урок']; } catch (e) { return ['не вдалося перевірити']; } };
     Promise.all(fs.map(f => f.text().then(txt => ({ f, txt })))).then(raw => {
       /* резервна копія з «Завантажити всі уроки»: один файл, у ньому всі уроки */
       raw.forEach(r => { try { const o = JSON.parse(r.txt); if (o && o.kind === LESSON_BACKUP && Array.isArray(o.lessons)) r.bundle = o.lessons; } catch (e) { } });
-      const pf = raw.map(r => { try { const o = JSON.parse(r.txt); return o && o.kind === PATCH_KIND && Array.isArray(o.ops) ? o : null; } catch (e) { return null; } }).find(Boolean); if (pf) { ta.value = ''; patchCard(pf, out); file.value = ''; return null; }
+      const pf = raw.map(r => { try { const o = JSON.parse(r.txt); return o && o.kind === PATCH_KIND && Array.isArray(o.ops) ? o : null; } catch (e) { return null; } }).find(Boolean); if (pf) { ta.value = ''; ADD = { pf }; patchCard(pf, out); file.value = ''; return null; }
       if (raw.length === 1 && !raw[0].bundle) { ta.value = raw[0].txt; check(); return null; }
       return raw.flatMap(r => r.bundle ? r.bundle.map(L => ({ name: r.f.name + ' · ' + ((L && L.id) || '?'), L, E: vA(L) }))
         : [(() => { try { const L = parseLessonText(r.txt).lesson; return { name: r.f.name, L, E: vA(L) }; } catch (e) { return { name: r.f.name, E: ['не JSON'] }; } })()]);
-    }).then(list => {
-      if (!list) return;
+    }).then(list => { if (list) { ta.value = ''; ADD = { list }; showList(list); } });
+  });
+  function showList(list) {
       const ok = list.filter(x => !x.E.length);
       out.replaceChildren(h('div', { class: 'card' }, h('h3', null, 'Файлів: ' + list.length + ' · готові: ' + ok.length),
         h('ul', { class: 'small', style: 'margin:0;padding-left:20px;line-height:1.6' }, list.map(x => h('li', null, x.L && x.L.id ? (x.L.track === 'e' ? 'Великий тест · ' + x.L.title : x.L.track === 'd' ? 'Словник · ' + Object.keys(x.L.words || {}).length + ' слів' : x.L.track === 'p' ? 'Фрази · ' + phraseCount(x.L) + ' фраз' : x.L.track === 'n' ? 'Тренажер числівників' : x.L.track === 's' ? 'Тренажер речень · ' + x.L.title + ' (' + (x.L.items || []).length + ' речень)' : (x.L.track === 'g' ? 'Граматика ' : 'Лексика ') + x.L.num + ' · ' + x.L.title) : x.name, x.E.length ? h('span', { style: 'color:var(--orange-t)' }, ' — ' + x.E.slice(0, 2).join('; ')) : (C.lessons[x.L.id] ? ' (замінить наявний)' : ' (новий)')))),
-        ok.length ? h('button', { class: 'btn wide', onclick: async e => { e.target.disabled = true; let n = 0; for (const x of ok) { try { await saveLessonEverywhere(x.L); n++; e.target.textContent = 'Збережено ' + n + ' з ' + ok.length; } catch (err) { toast(x.L.id + ': ' + (err.code || err.message)); } } toast('Збережено уроків: ' + n); go('lessons'); } }, 'Зберегти всі (' + ok.length + ')') : null));
-    });
-  });
+        ok.length ? h('button', { class: 'btn wide', onclick: async e => { e.target.disabled = true; let n = 0; for (const x of ok) { try { await saveLessonEverywhere(x.L); n++; e.target.textContent = 'Збережено ' + n + ' з ' + ok.length; } catch (err) { toast(x.L.id + ': ' + (err.code || err.message)); } } if (n === ok.length) ADD = null; toast('Збережено уроків: ' + n); go('lessons'); } }, 'Зберегти всі (' + ok.length + ')') : null));
+  }
   function check() {
+    ADD = ta.value.trim() ? { txt: ta.value, ok: true } : null;
     let L;
     let parts = 1;
     try { const r = parseLessonText(ta.value); L = r.lesson; parts = r.parts; } catch (e) { out.replaceChildren(h('div', { class: 'note' }, 'Не вдалося прочитати JSON: ' + e.message + '. Скопіюй відповідь Claude повністю.')); return; }
@@ -7101,7 +7128,7 @@ VIEWS.add = main => {
         h('p', { class: 'small' }, 'Слів: ' + n + ' · зараз у уроках без перекладу: ' + before),
         h('ul', { class: 'small', style: 'margin:0;padding-left:20px;line-height:1.6' }, Object.entries(L.words).slice(0, 6).map(([k, v]) => h('li', null, h('b', { lang: 'sk' }, k), ' — ' + v))),
         (C.dict || {})[L.id] ? h('div', { class: 'note' }, 'Словник ' + L.id + ' уже є. Збереження замінить його.') : null,
-        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Словник збережено: без перекладу лишилось ' + missingWords().size); go('more'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти словник')));
+        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveL(L).then(() => { toast('Словник збережено: без перекладу лишилось ' + missingWords().size); go('more'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти словник')));
       return;
     }
     if (L && L.track === 'e') {
@@ -7111,7 +7138,7 @@ VIEWS.add = main => {
       out.replaceChildren(h('div', { class: 'card raised' }, h('span', { class: 'kicker' }, 'Великий тест · попередній перегляд'), h('h2', null, L.title),
         h('p', { class: 'small' }, (L.kind === 'oral' ? 'Говоріння · тем: ' + nq + ' · картинок: ' + Object.keys(L.pics || {}).length : L.kind === 'prep' ? 'Підготовка до тесту · завдань тижня: ' + nq : L.kind === 'place' ? 'Тест рівня · завдань у банку: ' + nq + ' (' + EX_LV.map(lv => lv + ': ' + L.items.filter(x => x.lv === lv).length).join(', ') + ')' : 'Пробний ' + exLv(L) + ' · частин: ' + L.parts.length + ' · завдань: ' + nq)),
         (C.exams || {})[L.id] ? h('div', { class: 'note' }, 'Тест ' + L.id + ' уже є. Збереження замінить його. Результати учасників залишаться.') : null,
-        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Збережено'); go(L.kind === 'oral' ? 'oral' : L.kind === 'prep' ? 'prep' : 'review'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти тест')));
+        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveL(L).then(() => { toast('Збережено'); go(L.kind === 'oral' ? 'oral' : L.kind === 'prep' ? 'prep' : 'review'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти тест')));
       return;
     }
     if (L && L.track === 'n') {
@@ -7120,7 +7147,7 @@ VIEWS.add = main => {
       out.replaceChildren(h('div', { class: 'card raised' }, h('span', { class: 'kicker' }, 'Тренажер числівників · попередній перегляд'), h('h2', null, L.title),
         h('p', { class: 'small' }, 'Іменників: ' + L.nouns.length + ' · речень з числівниками: ' + L.gaps.length + ' · правил: ' + L.rules.length),
         C.num ? h('div', { class: 'note' }, 'Тренажер уже є. Збереження замінить вправи. Твій прогрес залишиться.') : null,
-        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Тренажер числівників збережено'); go('num'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти')));
+        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveL(L).then(() => { toast('Тренажер числівників збережено'); go('num'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти')));
       return;
     }
     if (L && L.track === 'p') {
@@ -7130,7 +7157,7 @@ VIEWS.add = main => {
         h('p', { class: 'small' }, 'Тем: ' + L.groups.length + ' · фраз: ' + phraseCount(L)),
         h('ul', { class: 'small', style: 'margin:0;padding-left:20px;line-height:1.6' }, L.groups.map(g => h('li', null, g.t + ' — ' + g.items.length))),
         C.phrases ? h('div', { class: 'note' }, 'Фрази вже є (' + phraseCount(C.phrases) + '). Збереження замінить їх.') : null,
-        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Фрази збережено'); go('phrases'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти фрази')));
+        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveL(L).then(() => { toast('Фрази збережено'); go('phrases'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти фрази')));
       return;
     }
     if (L && L.track === 's') {
@@ -7139,8 +7166,8 @@ VIEWS.add = main => {
       out.replaceChildren(h('div', { class: 'card raised' }, h('span', { class: 'kicker' }, 'Тренажер речень · попередній перегляд'), h('h2', null, L.title), L.desc ? h('p', { class: 'muted' }, L.desc) : null,
         h('p', { class: 'small' }, 'Речень: ' + L.items.length + ' · варіантів перекладу: ' + L.items.reduce((n, x) => n + x.sk.length, 0)),
         C.banks[L.id] ? h('div', { class: 'note' }, 'Рівень ' + L.num + ' уже є. Збереження замінить речення. Твій прогрес залишиться.') : null,
-        h('button', { class: 'btn ghost', onclick: () => startSent(L, 5) }, 'Спробувати 5 речень'),
-        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Рівень збережено'); go('sent'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти')));
+        h('button', { class: 'btn ghost', onclick: () => tryRun(() => startSent(L, 5)) }, 'Спробувати 5 речень'),
+        h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveL(L).then(() => { toast('Рівень збережено'); go('sent'); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, 'Зберегти')));
       return;
     }
     const E = validateLesson(L);
@@ -7157,9 +7184,9 @@ VIEWS.add = main => {
       h('span', { class: 'kicker' + (L.track === 'v' ? ' v' : '') }, (L.track === 'g' ? 'Граматика' : 'Лексика') + ' · урок ' + L.num + ' · попередній перегляд'),
       h('h2', { lang: 'sk' }, L.title), L.topic ? h('p', { class: 'muted' }, L.topic) : null,
       h('p', { class: 'small' }, 'Днів: 7 · завдань: ' + tasks + ' · карток: ' + (L.cards || []).length + ' · шпаргалок: ' + (L.cheats || []).length + (L.text ? ' · абзаців тексту: ' + L.text.paras.length : '')),
-      h('div', { class: 'list' }, L.days.map(d => h('div', { class: 'li' }, h('span', { class: 'b grow' }, 'День ' + d.n + ' · ' + (d.title || '')), h('button', { class: 'btn ghost small', onclick: () => startDay(L, d) }, 'Спробувати')))),
+      h('div', { class: 'list' }, L.days.map(d => h('div', { class: 'li' }, h('span', { class: 'b grow' }, 'День ' + d.n + ' · ' + (d.title || '')), h('button', { class: 'btn ghost small', onclick: () => tryRun(() => startDay(L, d)) }, 'Спробувати')))),
       exists ? h('div', { class: 'note' }, 'Урок ' + L.id + ' уже є. Збереження замінить його вміст. Твій прогрес залишиться.') : null,
-      h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveLessonEverywhere(L).then(() => { toast('Урок збережено'); go('lesson-' + L.id); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, exists ? 'Замінити урок' : 'Зберегти урок')));
+      h('button', { class: 'btn wide', onclick: e => { e.target.disabled = true; saveL(L).then(() => { toast('Урок збережено'); go('lesson-' + L.id); }, err => { e.target.disabled = false; toast('Не вдалося зберегти: ' + (err.code || err.message)); }); } }, exists ? 'Замінити урок' : 'Зберегти урок')));
   }
   main.append(h('div', { class: 'stack', style: 'max-width:820px' }, h('h1', null, 'Додати урок'),
     h('p', { class: 'muted' }, 'Встав JSON уроку, який дав Claude за шаблоном (можна обидві частини разом), або вибери файл .json. Платформа перевірить формат і покаже урок перед збереженням.'),
@@ -7170,6 +7197,9 @@ VIEWS.add = main => {
     keyQueueCard(),
     isAdmin() || !CLOUD ? lessonBackupCard() : null));
   file.style.display = 'none';
+  /* повернулись на сторінку: показуємо те, що було */
+  if (ADD && ADD.pf && !Object.keys(patchPlan(ADD.pf).by).length) ADD = null;
+  if (ADD) { if (ADD.pf) patchCard(ADD.pf, out); else if (ADD.list) showList(ADD.list); else { ta.value = ADD.txt; if (ADD.ok) check(); } }
 };
 /* =====================================================================
    КОНСТРУКТОР УРОКУ ЛЕКСИКИ (4.18): матеріал → слова → чернетка від ШІ → перевірка → збереження.
@@ -7406,7 +7436,7 @@ function bldS4(box) {
       h('div', { class: 'wrow' }, h('span', { class: 'grow small' }, 'Словацька, перевірка ШІ'), BLD.ai ? h('b', { class: 'small', style: 'color:var(--green-t)' }, 'зроблено') : aiButton('Перевірити', async () => { try { await bldAiCheck(); } catch (e) { throw new Error(bldErr(e)); } render(); }, 'btn ghost small')),
       W.map(x => { const s = src(x), can = s && s.a[s.i]; return h('div', { class: 'wrow bldl' }, h('div', { class: 'col grow', style: 'gap:1px;min-width:0' }, h('span', { class: 'small b' }, x.m), h('span', { class: 'tiny muted', style: 'overflow-wrap:anywhere' }, (x.ai ? 'ШІ · ' : '') + 'день ' + x.d + (can ? ' · ' + String(can.sk || can.uk || can.q || can.s || '').slice(0, 70) : ''))), h('div', { class: 'row', style: 'gap:18px' }, x.k === 'day' ? h('button', { class: 'link small', type: 'button', onclick: () => { delete BLD.parts[x.d]; BLD.ai = null; BLD.step = 2; bldSave(); render(); bldRun(); } }, 'перескласти') : can ? h('button', { class: 'link small', type: 'button', onclick: () => edit(s, x.key) }, 'виправити') : null, h('button', { class: 'link small muted', type: 'button', onclick: () => { BLD.seen[x.key] = 1; re(); } }, 'так і має бути'))); })),
     ...L.days.slice(0, 5).map(d => { const P = BLD.parts[d.n], off = d.tasks[0] && d.tasks[0].t === 'learn' ? 1 : 0; return h('details', { class: 'hsec fold' }, h('summary', null, h('span', { class: 'col', style: 'gap:0;min-width:0' }, h('span', null, 'День ' + d.n + ' · ' + d.title), h('span', { class: 'tiny muted' }, d.tasks.length + ' ' + plural(d.tasks.length, 'завдання', 'завдання', 'завдань'))), icon('back')),
-      h('div', { class: 'hbody', style: 'gap:0' }, h('div', { class: 'row wrap', style: 'padding-bottom:8px' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => startDay(L, d) }, 'Спробувати день'), h('button', { class: 'link small', type: 'button', onclick: () => dialog('Перескласти день ' + d.n + '?', h('p', null, 'ШІ напише інші вправи, твої правки цього дня зникнуть.'), [['Скасувати', () => { }, 'ghost'], ['Перескласти', () => { delete BLD.parts[d.n]; BLD.ai = null; BLD.step = 2; bldSave(); render(); bldRun(); }]]) }, 'Перескласти')),
+      h('div', { class: 'hbody', style: 'gap:0' }, h('div', { class: 'row wrap', style: 'padding-bottom:8px' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => tryRun(() => startDay(L, d)) }, 'Спробувати день'), h('button', { class: 'link small', type: 'button', onclick: () => dialog('Перескласти день ' + d.n + '?', h('p', null, 'ШІ напише інші вправи, твої правки цього дня зникнуть.'), [['Скасувати', () => { }, 'ghost'], ['Перескласти', () => { delete BLD.parts[d.n]; BLD.ai = null; BLD.step = 2; bldSave(); render(); bldRun(); }]]) }, 'Перескласти')),
         d.n === 5 && P.text ? P.text.paras.map((p, i) => h('div', { class: 'wrow' }, h('div', { class: 'col grow small', style: 'gap:2px' }, h('span', { lang: 'sk' }, p.sk), h('span', { class: 'muted' }, p.uk)), h('button', { class: 'link small', type: 'button', onclick: () => edit({ a: P.text.paras, i }) }, 'виправити'))).concat(P.text.qs.map((q, i) => h('div', { class: 'wrow' }, h('div', { class: 'col grow small', style: 'gap:0' }, h('span', { lang: 'sk' }, q.q), h('span', { class: 'tiny muted', lang: 'sk' }, '✓ ' + q.o[0])), h('button', { class: 'link small', type: 'button', onclick: () => edit({ a: P.text.qs, i }) }, 'виправити')))) : null,
         P.tasks.map((t, i) => t.t === 'read' ? null : h('div', { class: 'wrow' }, h('div', { class: 'col grow', style: 'gap:0;min-width:0' }, h('span', { class: 'small', style: 'overflow-wrap:anywhere' }, String(t.sk || t.uk || t.title || (t.pairs || []).map(x => x[0]).join(', '))), h('span', { class: 'tiny muted' }, BLD_T[t.t] + (t.o ? ' · ✓ ' + t.o[0] : Array.isArray(t.a) ? ' · ✓ ' + t.a[0] : ''))), t.t === 'match' ? h('button', { class: 'link small', type: 'button', onclick: () => { P.tasks.splice(i, 1); re(); } }, 'прибрати') : h('button', { class: 'link small', type: 'button', onclick: () => edit({ a: P.tasks, i }) }, 'виправити'))),
         (P.tf || []).map((t, i) => h('div', { class: 'wrow' }, h('div', { class: 'col grow', style: 'gap:0;min-width:0' }, h('span', { class: 'small', lang: 'sk' }, t.sk + ' → ' + t.a[0]), h('span', { class: 'tiny muted' }, 'перетворити · ' + t.q)), h('button', { class: 'link small', type: 'button', onclick: () => edit({ a: P.tf, i }) }, 'виправити'))))); }),
@@ -7669,6 +7699,7 @@ async function cloudBoot() {
         let st; try { st = Object.assign(newState(), JSON.parse(d.json)); } catch (e) { return; }
         if (p2 !== PROFILE) { if (isAdmin()) { OTHER[p2] = st; OTHER_UID[p2] = d.id; ntSync(); } return; }
         if (d.id !== UID) return;
+        if (TRY) { TRY.s = mergeState(TRY.s, st); if (!testOn()) Store.set('p.' + PROFILE, TRY.s); return; }
         const before = progressSig(S); S = mergeState(S, st); if (!testOn()) Store.set('p.' + PROFILE, S); if (S.texts && S.texts.length) txAdopt();
         if (progressSig(S) !== before) changed = true;
         if (progressSig(S) !== progressSig(st)) { clearTimeout(cloudT); cloudT = setTimeout(pushCloud, 1500); }
