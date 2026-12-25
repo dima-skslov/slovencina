@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.18.0 (23.12.2026)';
+const APP_VERSION = '4.19.0 (25.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -153,7 +153,7 @@ const isDark = () => { const t = themePref(); return t === 'dark' || (t === 'aut
 function applyTheme() {
   const dark = isDark();
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0E1411' : '#23854B');
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0F1722' : '#23854B');
 }
 function setTheme(t) { Store.set('theme', t); applyTheme(); if (typeof render === 'function' && PROFILE && $('#player').hidden) render(); }
 applyTheme();
@@ -806,7 +806,7 @@ const TRAIN_GROUPS = [
   ['oral', 'Говоріння', 'mic', ['20 тем: A2 і B1', 'Картинки', 'Ситуації', 'Оцінка відповіді']],
 ];
 /** групи, які зараз є сенс показувати: розмова — з увімкненим ШІ, говоріння — коли додано теми */
-const trainGroups = () => TRAIN_GROUPS.filter(g => (g[0] !== 'talk' || aiOn()) && (g[0] !== 'oral' || exOral()));
+const trainGroups = () => TRAIN_GROUPS.filter(g => (g[0] !== 'talk' || aiOn()) && (g[0] !== 'oral' || exOral())).map(g => g[0] === 'talk' && !talkList().some(x => talkExam(x) && talkOpen(x)) ? [g[0], g[1], g[2], g[3].slice(0, 1)] : g);
 /** до якої групи належить сторінка (для «‹ назад» і підсвітки меню) */
 const TR_PARENT = { trainer: 'gram', num: 'gram', fixit: 'gram', tfx: 'gram', det: 'gram', sent: 'trans', phrases: 'trans', reading: 'txt', listen: 'txt', texts: 'txt', read: 'txt', text: 'txt' };
 const TRAIN_ROUTES = TRAIN.map(t => t[0]).concat(['det', 'read', 'text', 'gram', 'trans', 'txt', 'talk', 'oral', 'prep']);
@@ -2243,15 +2243,15 @@ function recorder(root, o) {
   let lvCtx = null, lvT = null;
   function meter() {
     try { const AC = window.AudioContext || window.webkitAudioContext; lvCtx = new AC(); if (lvCtx.state === 'suspended') lvCtx.resume().catch(() => { });
-      const an = lvCtx.createAnalyser(); an.fftSize = 1024; lvCtx.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize);
-      lvT = setInterval(() => { an.getByteTimeDomainData(buf); let q = 0; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; q += x * x; } o.onlevel(Math.sqrt(q / buf.length), lvCtx && lvCtx.state === 'running'); }, 100);
+      const an = lvCtx.createAnalyser(); an.fftSize = 4096; lvCtx.createMediaStreamSource(stream).connect(an); const buf = new Float32Array(an.fftSize);
+      lvT = setInterval(() => { an.getFloatTimeDomainData(buf); let q = 0; for (let i = 0; i < buf.length; i++) q += buf[i] * buf[i]; o.onlevel(Math.sqrt(q / buf.length), lvCtx && lvCtx.state === 'running'); }, 100);
     } catch (e) { lvCtx = null; }
   }
   const release = () => { clearInterval(lvT); lvT = null; if (lvCtx) { lvCtx.close().catch(() => { }); lvCtx = null; } if (stream) { stream.getTracks().forEach(x => x.stop()); stream = null; } clearInterval(tick); tick = null; };
   async function start() {
     if (gone) return;
     stopSpeech();
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: o.raw ? { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } : true }); }
     catch (e) { if (o.onfail) { o.onfail(e); return; } toast(e && e.name === 'NotAllowedError' ? 'Мікрофон заборонено. Дозволь його в налаштуваннях сайту в браузері.' : 'Не вдалося увімкнути мікрофон'); return; }
     if (gone || !root.isConnected) { release(); return; }
     chunks = [];
@@ -2806,8 +2806,8 @@ VIEWS.lessons = main => {
   };
   main.append(h('div', { class: 'stack' }, h('h1', null, 'Уроки'),
     h('p', { class: 'muted' }, 'Дві доріжки. Можна відкрити будь-який урок і день, навіть якщо попередні не пройдені.'),
-    h('h2', null, 'Граматика'), h('div', { class: 'tiles' }, Array.from({ length: 35 }, (_, i) => tile('g', i + 1, G_TOPICS[i + 1]))),
-    h('h2', null, 'Лексика'), h('div', { class: 'tiles' }, [...new Set(V_NUMS.concat(Object.values(C.lessons).filter(L => L.track === 'v').map(L => L.num)))].sort((x, y) => x - y).map(n => tile('v', n, V_TOPICS[n])))));
+    h('h2', null, 'Граматика'), h('div', { class: 'tiles les' }, Array.from({ length: 35 }, (_, i) => tile('g', i + 1, G_TOPICS[i + 1]))),
+    h('h2', null, 'Лексика'), h('div', { class: 'tiles les' }, [...new Set(V_NUMS.concat(Object.values(C.lessons).filter(L => L.track === 'v').map(L => L.num)))].sort((x, y) => x - y).map(n => tile('v', n, V_TOPICS[n])))));
 };
 
 VIEWS.lesson = (main, id) => {
@@ -3162,8 +3162,8 @@ VIEWS.txt = main => {
         h('span', { class: 'col grow', style: 'gap:2px;min-width:0' }, h('span', { class: 'b ttl', lang: 'sk' }, L.text.title),
           h('span', { class: 'tiny muted' }, L.text.paras.length + ' ' + plural(L.text.paras.length, 'абзац', 'абзаци', 'абзаців') + (q ? ' · ' + q + ' ' + plural(q, 'питання', 'питання', 'питань') : '') + (now ? ' · курс зараз тут' : ''))),
         h('span', { class: 'acts' },
-          h('a', { class: 'a' + (r ? ' ok' : ''), href: '#read-' + L.id, title: r ? 'Прочитано ' + fmtDate(r) : 'Читати', 'aria-label': 'Читати: ' + L.text.title + (r ? ' (прочитано)' : '') }, r ? '✓ ' : '', 'Читати'),
-          say ? h('button', { class: 'a' + (l ? ' ok' : ''), type: 'button', title: l ? 'Прослухано ' + fmtDate(l) : 'Слухати', 'aria-label': 'Слухати: ' + L.text.title + (l ? ' (прослухано)' : ''), onclick: () => startListen(L) }, l ? '✓ ' : '', 'Слухати') : null));
+          h('a', { class: 'a' + (r ? ' ok' : ''), href: '#read-' + L.id, title: r ? 'Прочитано ' + fmtDate(r) : 'Читати', 'aria-label': 'Читати: ' + L.text.title + (r ? ' (прочитано)' : '') }, 'Читати'),
+          say ? h('button', { class: 'a' + (l ? ' ok' : ''), type: 'button', title: l ? 'Прослухано ' + fmtDate(l) : 'Слухати', 'aria-label': 'Слухати: ' + L.text.title + (l ? ' (прослухано)' : ''), onclick: () => startListen(L) }, 'Слухати') : null));
     })) : h('p', { class: 'muted' }, 'Текстів поки немає.')));
 };
 VIEWS.reading = main => VIEWS.txt(main);
@@ -3854,20 +3854,23 @@ const TALK_MAX = 10;
 const talkMode = () => Store.get('talk.mode.' + PROFILE, 'now') === 'end' ? 'end' : 'now';
 let TALK = null;
 function talkList() { return Object.values(C.lessons).filter(L => Array.isArray(L.role)).flatMap(L => L.role.map(sc => ({ L, sc, key: L.id + '-' + sc.id }))).sort((a, b) => (a.L.track === b.L.track ? a.L.num - b.L.num : a.L.track === 'v' ? -1 : 1)); }
-function talkOpen(x) { return trainerLessons().includes(x.L); }
+const talkExam = x => x.sc.id === 'b1';
+function talkOpen(x) { return trainerLessons().includes(x.L) || (talkExam(x) && prepOn()); }
 function talkStart(x) { TALK = { key: x.key, x, hist: [{ r: 'ai', t: x.sc.start }], goals: [], fix: {}, done: false, busy: false, sum: null, draft: '' }; track('talk', { a: 'start', k: x.key }); }
 VIEWS.talk = (main, sub) => {
   if (!aiOn()) { main.append(h('div', { class: 'stack', style: 'max-width:760px' }, trBack('talk'), h('h1', null, 'Розмова з ШІ'), h('div', { class: 'note' }, 'ШІ-помічник зараз вимкнений.'))); return; }
-  const all = talkList(), done = (S.news && S.news.talk) || {};
+  const all = talkList(), done = (S.news && S.news.talk) || {}, exam = prepOn() ? all.filter(talkExam) : [];
   if (sub) { const x = all.find(y => y.key === sub); if (!x || !talkOpen(x)) { go('talk'); return; } if (!TALK || TALK.key !== sub) talkStart(x); talkView(main); return; }
   const row = x => { const open = talkOpen(x), d = done[x.key];
     return h(open ? 'a' : 'div', Object.assign({ class: 'scn' + (open ? '' : ' lock') }, open ? { href: '#talk-' + x.key, onclick: () => { if (TALK && TALK.key === x.key && (TALK.done || TALK.sum)) TALK = null; } } : {}),
-      h('span', { class: 'em ' + x.L.track }, x.L.num),
+      talkExam(x) && prepOn() ? h('span', { class: 'em', html: I.mic }) : h('span', { class: 'em ' + x.L.track }, x.L.num),
       h('div', { class: 'col grow', style: 'gap:1px;min-width:0' }, h('b', { lang: 'sk' }, x.sc.t), h('span', { class: 'small muted' }, x.sc.uk + ' · ' + x.sc.task)),
       open ? h('span', { class: 'go' + (d ? ' ok' : '') }, d ? '✓ Ще раз' : 'Почати') : h('span', { class: 'small b muted', style: 'flex:none' }, 'з уроку ' + x.L.num)); };
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('a', { class: 'small b trback', href: '#train' }, '‹ Тренажери'), h('h1', null, 'Розмова з ШІ'),
     h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Сценка за темою уроку: ШІ грає продавця, лікаря чи касира, ти відповідаєш словацькою. Під твоїми репліками — підказки, наприкінці — розбір помилок.'),
-    h('div', { class: 'col' }, all.map(row)),
+    exam.length ? h('div', { class: 'col' }, h('h2', null, 'Усний іспит'), h('p', { class: 'small muted', style: 'margin-top:-4px' }, 'ШІ — екзаменатор: ставить питання по одному, а ти відповідаєш голосом або текстом.'), exam.map(row)) : null,
+    exam.length ? h('h2', null, 'Сценки за темами уроків') : null,
+    h('div', { class: 'col' }, all.filter(x => !exam.includes(x)).map(row)),
     h('p', { class: 'tiny muted' }, 'У розмові до ' + TALK_MAX + ' твоїх реплік. Сценка відкривається з уроку, де вчать її тему. ШІ іноді помиляється — важливе перепитуй у викладачки.')));
 };
 /** «Шпаргалка» в розмові: слова уроку сценки з пошуком (і без діакритики) */
@@ -3881,6 +3884,20 @@ function talkCheat(L) {
   track('talkcheat', { l: L.id });
   dialog('Слова уроку · ' + (L.track === 'g' ? 'граматика ' : 'лексика ') + L.num, h('div', { class: 'col', style: 'gap:8px' }, q, list), [['Закрити', () => { }]]);
 }
+/** мікрофон біля поля відповіді: говориш → текст з'являється в полі, його можна виправити й надіслати */
+function talkMic(inp, ctx, onText) {
+  const btn = h('button', { class: 'btn ghost cmic', type: 'button', hidden: true, 'aria-label': 'Відповісти голосом', html: I.mic }), ph0 = inp.placeholder; let st = 'idle', n = 0, chk = null;
+  const set = (x, ph) => { st = x; btn.classList.toggle('on', x === 'rec'); btn.disabled = x === 'busy' || x === 'wait'; btn.innerHTML = x === 'rec' ? EX_STOP : x === 'busy' ? '<span class="orspin"></span>' : I.mic; btn.setAttribute('aria-label', x === 'rec' ? 'Зупинити запис' : 'Відповісти голосом'); inp.placeholder = ph || ph0; };
+  const stop = () => { if (st === 'rec' || st === 'wait') { if (OR_STOP === stop) OR_STOP = null; set('busy', 'Розпізнаю…'); rc.halt(); } };
+  const rc = canRec() ? recorder(btn, { max: 60000, ext: true, raw: true, bits: 48000, onstart: () => { set('rec', 'Слухаю… натисни ще раз, коли закінчиш'); clearInterval(chk); chk = setInterval(() => { if (btn.isConnected && st === 'rec') return; clearInterval(chk); if (!btn.isConnected) { n++; if (OR_STOP === stop) OR_STOP = null; rc.stop(true); st = 'idle'; } }, 300); },
+    onfail: e => { set('idle'); if (OR_STOP === stop) OR_STOP = null; toast(e && e.name === 'NotAllowedError' ? 'Мікрофон заборонено. Дозволь його в налаштуваннях сайту в браузері.' : 'Мікрофон не знайдено або його зайняла інша програма'); },
+    onstop: async b => { if (OR_STOP === stop) OR_STOP = null; set('busy', 'Розпізнаю…'); const my = ++n; if (!btn.isConnected) return; let t = ''; if (b.size) try { t = (await sttSend(b, ctx())).text; } catch (e) { toast(e.message); set('idle'); return; } if (my !== n) return; set('idle'); if (!t) { toast('Слів не розпізнано. Спробуй ще раз, ближче до мікрофона'); return; } inp.value = (inp.value.trim() + ' ' + t).trim(); onText(); if (inp.isConnected && !inp.disabled) inp.focus(); } }) : null;
+  const go2 = () => { orStop(); stopSpeech(); OR_STOP = stop; set('wait', 'Вмикаю мікрофон…'); rc.start(); };
+  btn.addEventListener('click', () => { if (st === 'rec') { stop(); return; } if (st !== 'idle') return; if (Store.get('or.note2', false)) { go2(); return; }
+    dialog('Перед першим записом', h('p', null, 'Щоб перетворити мовлення на текст, запис надсилається на сервер, розпізнається й не зберігається. Текст з\'явиться в полі, і його можна виправити перед надсиланням.'), [['Скасувати', () => { }, 'ghost'], ['Зрозуміло, почати', () => { Store.set('or.note2', true); go2(); }]]); });
+  if (rc) sttOn().then(ok => { btn.hidden = !ok; });
+  return btn;
+}
 function talkView(main) {
   const T = TALK, sc = T.x.sc, L = T.x.L, pop = wpop();
   const meN = () => T.hist.filter(m => m.r === 'me').length;
@@ -3888,21 +3905,22 @@ function talkView(main) {
   const inp = h('textarea', { class: 'txt cinp', rows: 2, lang: 'sk', spellcheck: 'false', placeholder: 'Напиши відповідь словацькою…', 'aria-label': 'Твоя репліка' });
   inp.value = T.draft || ''; inp.addEventListener('input', () => { T.draft = inp.value; });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  const micB = talkMic(inp, () => sttCtx(sc.task + ' Питання: ' + ((T.hist.filter(m => m.r === 'ai').pop() || {}).t || ''), []), () => { T.draft = inp.value; });
   const sendBtn = h('button', { class: 'btn csend', type: 'button', 'aria-label': 'Надіслати', onclick: () => send() }, '↑');
   const draw = () => {
     goalsEl.replaceChildren(...sc.goals.map((g, i) => h('span', { class: T.goals.includes(i) ? 'ok' : '' }, (T.goals.includes(i) ? '✓ ' : '') + g)));
     const fixEl = f => typeof f === 'string' ? h('div', { class: 'fixn' }, rich(f)) : h('div', { class: 'fixn' }, f.from ? [h('s', { lang: 'sk' }, f.from), ' → '] : null, h('b', { lang: 'sk' }, f.to), f.why ? h('span', { class: 'why' }, f.why) : null);
-    list.replaceChildren(...T.hist.flatMap((m, i) => [m.r === 'ai' ? h('div', { class: 'bub ai', lang: 'sk' }, tapText(m.t, pop)) : h('div', { class: 'bub me', lang: 'sk' }, m.t), T.fix[i] && talkMode() === 'now' ? fixEl(T.fix[i]) : null]), T.busy ? h('div', { class: 'bub ai typing', 'aria-label': 'ШІ пише' }, h('i'), h('i'), h('i')) : null);
+    list.replaceChildren(...T.hist.flatMap((m, i) => [m.r === 'ai' ? h('div', { class: 'bub ai', lang: 'sk' }, tapText(m.t, pop), canSay() ? speakBtn(m.t) : null) : h('div', { class: 'bub me', lang: 'sk' }, m.t), T.fix[i] && talkMode() === 'now' ? fixEl(T.fix[i]) : null]), T.busy ? h('div', { class: 'bub ai typing', 'aria-label': 'ШІ пише' }, h('i'), h('i'), h('i')) : null);
     if (T.sum) foot.replaceChildren(sumCard());
     else if (T.done) foot.replaceChildren(h('div', { class: 'note small' }, 'Розмову завершено. Готую розбір…'));
-    else foot.replaceChildren(h('div', { class: 'cin' }, inp, sendBtn), diaBar(inp), h('div', { class: 'spread' }, h('span', { class: 'tiny muted' }, 'Реплік: ' + meN() + ' з ' + TALK_MAX + ' · торкнись слова — переклад'), h('button', { class: 'link small', type: 'button', onclick: finish, disabled: meN() === 0 }, 'Завершити')));
+    else foot.replaceChildren(h('div', { class: 'cin' }, inp, micB, sendBtn), diaBar(inp), h('div', { class: 'spread' }, h('span', { class: 'tiny muted' }, 'Реплік: ' + meN() + ' з ' + TALK_MAX + ' · торкнись слова — переклад'), h('button', { class: 'link small', type: 'button', onclick: finish, disabled: meN() === 0 }, 'Завершити')));
     sendBtn.disabled = T.busy; inp.disabled = T.busy;
   };
   const modeEl = h('div', { class: 'tmode' }, h('span', { class: 'tiny muted b' }, 'Помилки:'), h('div', { class: 'seg sm', role: 'tablist' }, [['now', 'показувати одразу'], ['end', 'лише в підсумку']].map(([k, l]) => h('button', { type: 'button', role: 'tab', class: talkMode() === k ? 'on' : '', 'aria-selected': talkMode() === k ? 'true' : 'false', onclick: e => { Store.set('talk.mode.' + PROFILE, k); track('talkmode', { m: k }); modeEl.querySelectorAll('button').forEach(b => { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); }); draw(); } }, l))));
   const scroll = () => setTimeout(() => { const last = list.lastElementChild; if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
   const scBody = () => ({ title: sc.t, ai: sc.ai, task: sc.task, goals: sc.goals });
   async function send() {
-    let txt = inp.value.trim(); if (!txt || T.busy || T.done) return;
+    orStop(); let txt = inp.value.trim(); if (!txt || T.busy || T.done) return;
     txt = txt.replace(/(^|[.!?…]\s+)(\p{Ll})/gu, (m0, a, b) => a + b.toUpperCase()); /* велика літера на початку речень */
     if (txt.length > 300) { toast('Коротше, до 300 знаків'); return; }
     T.hist.push({ r: 'me', t: txt }); T.busy = true; T.draft = ''; inp.value = ''; draw(); scroll();
@@ -5106,7 +5124,7 @@ function exPartRender() {
   const sec = secs[si], body = h('div', { class: 'ex-in' + (k === 'r' || (k === 'g' && sec.paras) ? ' wide' : '') }, tabs);
   let qn = 0; for (let n = 0; n < si; n++) qn += exIsT(k) ? 0 : secs[n].qs.length;
   if (k === 'o') {
-    const box = speakBox(sec.sec, st.o[sec.id], v => { st.o[sec.id] = Object.assign({}, v); exPut(st); updCnt(); if (tabs && tabs.isConnected) { const b = tabs.children[si]; b.lastChild.textContent = oDone(sec) ? '✓' : ''; b.classList.toggle('full', oDone(sec)); } });
+    const box = speakBox(sec.sec, st.o[sec.id], v => { st.o[sec.id] = Object.assign({}, v); exPut(st); updCnt(); if (tabs && tabs.isConnected) { const b = tabs.children[si]; b.lastChild.textContent = oDone(sec) ? '✓' : ''; b.classList.toggle('full', oDone(sec)); } }, sttCtx(sec.q, sec.ph));
     body.append(sec.pic ? orPic(sec.pic) : '', h('div', { class: 'card', style: 'gap:8px' }, h('span', { class: 'kicker' }, 'Завдання ' + (si + 1) + ' · ' + OR_KIND[sec.kind] + ' · ' + sec.sec[0] + '–' + sec.sec[1] + ' с'), sec.sk ? h('b', { lang: 'sk' }, sec.sk) : null, h('p', null, sec.q), sec.pts && sec.pts.length ? h('ul', { class: 'small muted orpts' }, sec.pts.map(x => h('li', null, x))) : null), box.el);
   } else if (k === 'w') {
     const ta = h('textarea', { class: 'ex-wr', lang: 'sk', 'aria-label': 'Твій текст', placeholder: 'Пиши тут словацькою…' }); ta.value = st.w[sec.id] || '';
@@ -5313,10 +5331,10 @@ function orStop() { if (OR_STOP) { const f = OR_STOP; OR_STOP = null; f(true); }
 const orPic = (svg, alt) => h('img', { class: 'orpic', alt: alt || 'Картинка до завдання', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) });
 /* ---------- голос → текст. Основний шлях: запис (MediaRecorder) іде у воркер, там його розпізнає Whisper (прив'язка AI).
    Запасний — розпізнавання самого браузера: на Android воно часто мовчить, тому лише коли у воркері немає AI ---------- */
-let STT = null; /* null — ще не питали воркер */
+let STT = null, STTV = 1; /* null — ще не питали воркер; версія 2 приймає тему й уточнює текст */
 async function sttOn() {
   if (STT != null) return STT; if (!aiOn() || !canRec()) return false;
-  try { STT = !!(await aiCall('ping', {})).stt; } catch (e) { return false; }
+  try { const j = await aiCall('ping', {}); STT = !!j.stt; STTV = j.sttv || 1; } catch (e) { return false; }
   return STT;
 }
 const blobB64 = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',').pop() || ''); f.onerror = () => no(f.error); f.readAsDataURL(b); });
@@ -5330,27 +5348,53 @@ async function toWav(blob) {
   return new Blob([v.buffer], { type: 'audio/wav' });
 }
 const STT_ERR = { net: 'Немає зв\'язку з сервером. Перевір інтернет і натисни «Розпізнати ще раз».', limit: 'На сьогодні розпізнавання вичерпано. Завтра — знову, а поки напиши відповідь текстом.', 'no-stt': 'Розпізнавання голосу на сервері ще не увімкнено. Напиши відповідь текстом.', audio: 'Сервер не зміг прочитати запис. Спробуй записати ще раз.' };
-async function sttSend(blob) {
+/** підказка для розпізнавання: завдання й опорні фрази теми (без трикрапок і варіантів через «/») */
+const sttCtx = (task, ph) => ({ task: String(task || '').slice(0, 500), ph: (ph || []).map(x => String(Array.isArray(x) ? x[0] : x).replace(/\s*\/\s*[^\s.,…]+/g, '').replace(/…/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,!?])/g, '$1').trim()).filter(Boolean).map(x => /[.!?]$/.test(x) ? x : x.replace(/,$/, '') + '.').join(' ').slice(0, 500), me: NAMES[PROFILE] || '' });
+/** чим уточнений текст відрізняється від почутого: [{from, to}] — лише інші слова (діакритика й розділові знаки не рахуються); null — текст переписано, не беремо */
+function sttDiff(a, b) {
+  const W = t => t.split(/\s+/).filter(Boolean), K = w => strip(w).replace(/[^a-z0-9а-яіїєґ]/g, ''), x = W(a), y = W(b), X = x.map(K), Y = y.map(K), n = x.length, m = y.length;
+  if (!n || !m || n > 700 || m > 700) return null;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = X[i] === Y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  if (L[0][0] < 0.5 * Math.max(n, m)) return null;
+  const bare = w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), out = []; let i = 0, j = 0, f = [], t = [];
+  const cut = () => { if ((f.length || t.length) && f.map(K).join('') !== t.map(K).join('')) out.push({ from: bare(f.join(' ')), to: bare(t.join(' ')) }); f = []; t = []; };
+  while (i < n || j < m) { if (i < n && j < m && X[i] === Y[j]) { cut(); i++; j++; } else if (j >= m || (i < n && L[i + 1][j] >= L[i][j + 1])) f.push(x[i++]); else t.push(y[j++]); }
+  cut(); return out;
+}
+/** запис → {text, fix: [{from, to}]}. Текст уже уточнено за змістом; fix показуємо, щоб можна було повернути, як було */
+async function sttSend(blob, ctx, extra) {
   const t0 = Date.now(), fail = k => { track('stt', { ok: 0, k, b: blob.size, t: blob.type }); return Object.assign(new Error(STT_ERR[k] || 'Не вдалося розпізнати запис. Натисни «Розпізнати ще раз».'), { code: k }); };
   const send = async (b, re) => {
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000);
-    try { const tok = await window.Cloud.idToken(!!re), r = await fetch(AI.url.replace(/\/$/, '') + '/stt', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'text/plain' }, body: await blobB64(b), signal: ac.signal }); return await r.json(); } finally { clearTimeout(tm); }
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000), au = await blobB64(b), body = STTV >= 2 ? JSON.stringify(Object.assign({ audio: au, type: b.type }, ctx || {}, extra || {})) : au;
+    try { const tok = await window.Cloud.idToken(!!re), r = await fetch(AI.url.replace(/\/$/, '') + '/stt', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'text/plain' }, body, signal: ac.signal }); return await r.json(); } finally { clearTimeout(tm); }
   };
   let j;
   try { j = await send(blob); if (j && j.error === 'auth') j = await send(blob, true); if (j && j.error === 'audio') { let w = null; try { w = await toWav(blob); } catch (e) { } if (w) j = await send(w); } } catch (e) { throw fail('net'); }
   if (!j || !j.ok) { if (j && j.error === 'no-stt') STT = false; throw fail((j && j.error) || 'model'); }
-  const text = String(j.text || '').trim(); track('stt', { ok: 1, ms: Date.now() - t0, b: blob.size, w: exWords(text) }); return text;
+  if (j.cmp) return j;
+  const raw = String(j.text || '').trim(), fx = String(j.fix || '').trim(), d = raw && fx ? sttDiff(raw, fx) : null;
+  track('stt', { ok: 1, ms: Date.now() - t0, b: blob.size, w: exWords(raw), f: d ? d.length : -1 }); return { text: d ? fx : raw, fix: d || [] };
+}
+/** адмін: один запис трьома способами, щоб вибрати, хто краще чує */
+async function sttCompare(blob, ctx) {
+  toast('Порівнюю, це до пів хвилини…'); let j; try { j = await sttSend(blob, ctx, { cmp: 1 }); } catch (e) { toast(e.message); return; }
+  if (!Array.isArray(j.cmp)) return;
+  const pick = async (id, name) => { try { const tok = await window.Cloud.idToken(), r = await fetch(AI.url.replace(/\/$/, '') + '/stt', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'text/plain' }, body: JSON.stringify({ set: id }) }), k = await r.json(); if (!k.ok) throw new Error(k.error); closeDialog(); toast('Тепер слухає ' + name + ', для всіх учасників'); } catch (e) { toast(e.message === 'no-kv' ? 'Щоб запам\'ятати вибір, прив\'яжи до воркера KV з назвою NOTIFY_CACHE' : 'Не вдалося зберегти вибір'); } };
+  dialog('Хто краще почув?', h('div', { class: 'col', style: 'gap:12px;max-height:60vh;overflow:auto' }, h('p', { class: 'small muted' }, 'Той самий запис, без уточнення за змістом. Вибери той, де слова найближчі до сказаного.'),
+    j.cmp.map(x => h('div', { class: 'cmp' + (x.id === j.eng ? ' on' : '') }, h('div', { class: 'spread' }, h('b', { class: 'small' }, x.name), x.id === j.eng ? h('span', { class: 'tiny b muted' }, 'працює зараз') : x.err || !x.text ? null : h('button', { class: 'link small', type: 'button', onclick: () => pick(x.id, x.name) }, 'Вибрати')),
+      x.err ? h('p', { class: 'small muted' }, x.err === 'lang' ? 'Ця модель тут не знає словацької.' : x.err === 'limit' ? 'Безкоштовний ліміт Cloudflare на сьогодні вичерпано.' : 'Не відповіла: ' + (x.detail || x.err)) : h('p', { lang: 'sk' }, x.text || '(нічого не почула)')))), [['Закрити', () => { }]]);
 }
 /** запис зупинено, але текст ще розпізнається: здача частини тесту чекає на нього */
 let OR_BUSY = null;
 /** поле відповіді вголос. sec = [від, до] секунд; v = {text, sec, src}; onChange(v) — після кожної зміни */
-function speakBox(sec, v0, onChange) {
+function speakBox(sec, v0, onChange, ctx) {
   const v = Object.assign({ text: '', sec: 0, src: '' }, v0 || {}), Rec = speechRec(), maxS = sec[1] + 30, root = h('div', { class: 'orbox' });
   /** srv — запис і воркер; web — розпізнає браузер; rec — лише запис для себе; none — лише текст */
   const engine = () => STT && canRec() ? 'srv' : Rec ? 'web' : canRec() ? 'rec' : 'none';
   let eng = engine(), st = 'idle', sr = null, t0 = 0, b0 = 0, base = 0, tick = null, wait = null, parts = [], cur = '', quick = 0, last = null, add = false, gone = false;
-  let peak = 0, loud = 0, metered = false, lv = [], ev = '', free = null;
-  const rc = canRec() ? recorder(root, { max: maxS * 1000 + 3000, ext: true, bits: 32000, onlevel: level, onfail: e => fail(e && e.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture'), onstart: () => { if (st === 'wait' && eng !== 'web') begin(); else if (st === 'idle') rc.halt(); },
+  let peak = 0, loud = 0, metered = false, lv = [], ev = '', free = null, fixes = [];
+  const rc = canRec() ? recorder(root, { max: maxS * 1000 + 3000, ext: true, raw: true, bits: 48000, onlevel: level, onfail: e => fail(e && e.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture'), onstart: () => { if (st === 'wait' && eng !== 'web') begin(); else if (st === 'idle') rc.halt(); },
     /* запис міг зупинитися й сам (дзвінок, інша програма забрала мікрофон) — беремо те, що є */
     onstop: b => { if (eng === 'web') return; if (st === 'rec') halt(true); if (st === 'stop') got(b).finally(done); } }) : null;
   const done = () => { if (free) { free(); free = null; OR_BUSY = null; } };
@@ -5360,15 +5404,19 @@ function speakBox(sec, v0, onChange) {
   const live = h('div', { class: 'orlive', lang: 'sk', hidden: true });
   const ta = h('textarea', { class: 'ex-wr orta', lang: 'sk', 'aria-label': 'Текст твоєї відповіді', placeholder: 'Тут буде текст твоєї відповіді…' }); ta.value = v.text;
   const wc = h('span', { class: 'tiny muted' }), head = h('b', { class: 'small' }), sub = h('span', { class: 'tiny muted' });
-  const edit = h('div', { class: 'col', style: 'gap:6px;width:100%', hidden: !v.text && eng !== 'none' }, head, sub, ta, diaBar(ta), wc);
+  const fixEl = h('div', { class: 'orfixes', hidden: true });
+  /** слова, які програма уточнила за змістом: торкнутися — повернути, як почула */
+  const drawFix = () => { fixes = fixes.filter(f => !f.to || ta.value.includes(f.to)); fixEl.hidden = !fixes.length; fixEl.replaceChildren(h('span', { class: 'tiny muted' }, 'Уточнено за змістом. Сказано було інакше? Торкнись, щоб повернути.'), h('div', { class: 'row wrap', style: 'gap:6px' }, fixes.map(f => h('button', { class: 'orfx', type: 'button', 'aria-label': 'Повернути «' + (f.from || 'без слова') + '» замість «' + (f.to || 'пропущеного') + '»', onclick: () => { if (f.to) ta.value = ta.value.replace(f.to, f.from).replace(/ {2,}/g, ' ').trim(); else ta.value = (ta.value + ' ' + f.from).trim(); fixes = fixes.filter(x => x !== f); drawFix(); words(); push(); } }, h('s', { lang: 'sk' }, f.from || '∅'), ' → ', h('b', { lang: 'sk' }, f.to || '∅'))))); };
+  const edit = h('div', { class: 'col', style: 'gap:6px;width:100%', hidden: !v.text && eng !== 'none' }, head, sub, ta, diaBar(ta), wc, fixEl);
   const more = h('button', { class: 'link small', type: 'button', onclick: () => ask(true) }, 'Договорити');
   const redo = h('button', { class: 'link small', type: 'button', hidden: true, onclick: () => { if (last && st === 'idle') { st = 'stop'; got(last); } } }, 'Розпізнати ще раз');
+  const cmp = h('button', { class: 'link small', type: 'button', hidden: true, onclick: async e => { const b = e.currentTarget; b.disabled = true; await sttCompare(last, ctx); b.disabled = false; } }, 'Порівняти розпізнавання');
   const typ = h('button', { class: 'link small', type: 'button', onclick: () => { edit.hidden = false; paint(); ta.focus(); } }, 'Написати текстом');
   const fmt = s => Math.floor(s / 60) + ':' + pad(Math.floor(s) % 60);
   const el = () => base + (t0 ? (Date.now() - t0) / 1000 : 0);
   const words = () => { const n = exWords(ta.value); wc.textContent = n + ' ' + plural(n, 'слово', 'слова', 'слів'); if (ta.offsetParent) { ta.style.height = 'auto'; ta.style.height = Math.min(320, ta.scrollHeight + 4) + 'px'; } };
   const push = () => { v.text = ta.value.trim(); if (onChange) onChange(v); };
-  ta.addEventListener('input', () => { if (!v.src) v.src = 'typed'; words(); push(); });
+  ta.addEventListener('input', () => { if (!v.src) v.src = 'typed'; words(); push(); if (fixes.length) drawFix(); });
   function level(x, ok) {
     if (ok) { metered = true; if (x > peak) peak = x; if (x > 0.015) loud++; }
     lv.push(x); if (lv.length > 13) lv.shift();
@@ -5386,7 +5434,7 @@ function speakBox(sec, v0, onChange) {
     live.hidden = !(on && eng === 'web'); if (on && eng === 'web') { live.textContent = parts.concat(cur || []).join(' ') || 'Слухаю…'; live.scrollTop = live.scrollHeight; }
     head.textContent = v.src === 'sr' ? 'Що почула програма' : 'Твоя відповідь';
     sub.textContent = v.src === 'sr' ? 'Виправ слова, які розпізналися не так. Коми й великі літери не важливі.' : eng === 'rec' ? 'Послухай свій запис і напиши, що сказав(-ла).' : 'Напиши так, як сказав(-ла) би вголос.';
-    edit.classList.toggle('off', on || busy); ta.disabled = on || busy; more.hidden = on || busy || !['srv', 'web'].includes(eng) || !v.text; typ.hidden = on || busy || !edit.hidden; redo.hidden = !(st === 'idle' && eng === 'srv' && last && !v.text); btn.hidden = eng === 'none'; words();
+    edit.classList.toggle('off', on || busy); ta.disabled = on || busy; more.hidden = on || busy || !['srv', 'web'].includes(eng) || !v.text; typ.hidden = on || busy || !edit.hidden; redo.hidden = !(st === 'idle' && eng === 'srv' && last && !v.text); cmp.hidden = !(st === 'idle' && eng === 'srv' && last && STTV >= 2 && CLOUD && isAdmin() && !(EX && EX.mode === 'part')); btn.hidden = eng === 'none'; words();
   }
   async function ask(more2) {
     if (st !== 'idle') return; st = 'wait'; paint('');
@@ -5412,11 +5460,11 @@ function speakBox(sec, v0, onChange) {
   /** запис готовий: надсилаємо або (без сервера) даємо написати текст самому */
   async function got(blob) {
     last = blob; if (eng === 'rec') { v.src = v.src || 'typed'; st = 'idle'; edit.hidden = false; push(); paint(v.sec ? 'Тривалість ' + fmt(v.sec) : ''); return; }
-    if (!blob.size || (metered && peak < 0.006)) { st = 'idle'; edit.hidden = !ta.value; push(); track('or', { a: 'err', k: 'silent ' + peak.toFixed(3) }); last = null; paint('Мікрофон нічого не записав. Перевір, чи його не використовує інша програма і чи не вимкнено доступ до мікрофона в налаштуваннях телефона.'); return; }
-    paint(); let t = '', er = null; try { t = await sttSend(blob); } catch (e) { er = e; }
+    if (!blob.size || (metered && peak < 0.0008)) { st = 'idle'; edit.hidden = !ta.value; push(); track('or', { a: 'err', k: 'silent ' + peak.toFixed(3) }); last = null; paint('Мікрофон нічого не записав. Перевір, чи його не використовує інша програма і чи не вимкнено доступ до мікрофона в налаштуваннях телефона.'); return; }
+    paint(); let t = '', er = null; try { const o = await sttSend(blob, ctx); t = o.text; fixes = parts.length ? fixes.concat(o.fix) : o.fix; } catch (e) { er = e; }
     if (gone) return; st = 'idle'; if (er) { edit.hidden = !ta.value; if (er.code === 'no-stt') { eng = engine(); edit.hidden = false; } push(); paint(er.message); return; }
     if (t) { ta.value = parts.concat(t).join(' '); v.src = 'sr'; edit.hidden = false; } else edit.hidden = !ta.value;
-    push(); paint(t ? 'Тривалість ' + fmt(v.sec) : 'Слів не розпізнано. Послухай «Мій запис» і спробуй ще раз, ближче до мікрофона.');
+    drawFix(); push(); paint(t ? 'Тривалість ' + fmt(v.sec) : 'Слів не розпізнано. Послухай «Мій запис» і спробуй ще раз, ближче до мікрофона.');
   }
   /* ----- запасний шлях: розпізнавання браузера ----- */
   function boot() {
@@ -5454,21 +5502,21 @@ function speakBox(sec, v0, onChange) {
     edit.hidden = false; track('or', { a: 'err', k: code });
     paint(code === 'not-allowed' ? 'Мікрофон заборонено. Дозволь його в налаштуваннях сайту в браузері або напиши відповідь текстом.' : code === 'network' ? 'Немає зв\'язку зі службою розпізнавання. Спробуй пізніше або напиши відповідь текстом.' : code === 'audio-capture' ? 'Мікрофон не знайдено або його зайняла інша програма. Напиши відповідь текстом.' : 'Розпізнавання тут не працює. Напиши відповідь текстом або надиктуй: на словацькій клавіатурі телефона є свій мікрофон.');
   }
-  root.append(btn, lab, hint, bars, spin, live, edit, h('div', { class: 'row wrap', style: 'justify-content:center;gap:4px 18px' }, more, redo, typ), rc ? rc.el : null);
+  root.append(btn, lab, hint, bars, spin, live, edit, h('div', { class: 'row wrap', style: 'justify-content:center;gap:4px 18px' }, more, redo, typ, cmp), rc ? rc.el : null);
   paint(v.text && v.sec ? 'Тривалість ' + fmt(v.sec) : null);
   sttOn().then(() => { if (st === 'idle' && root.isConnected && engine() !== eng) { eng = engine(); paint(); } });
-  return { el: root, get: () => v, reset: () => { orStop(); v.text = ''; v.sec = 0; v.src = ''; ta.value = ''; last = null; edit.hidden = eng !== 'none'; paint(sec[0] + '–' + sec[1] + ' секунд'); } };
+  return { el: root, get: () => v, reset: () => { orStop(); v.text = ''; v.sec = 0; v.src = ''; ta.value = ''; last = null; fixes = []; drawFix(); edit.hidden = eng !== 'none'; paint(sec[0] + '–' + sec[1] + ' секунд'); } };
 }
 /** відповідь моделі → оцінка: чотири критерії 0–5, помилки, похвала, порада */
-function aiMarks(out) {
+function aiMarks(out, voice) {
   const o = out && typeof out === 'object' ? out : {}, s = o.sc && typeof o.sc === 'object' ? o.sc : {}, n = x => Math.max(0, Math.min(5, Math.round(+x || 0)));
   return { sc: { task: n(s.task), gram: n(s.gram), lex: n(s.lex), coh: n(s.coh) }, good: String(o.good || '').slice(0, 300), tip: String(o.tip || '').slice(0, 300),
-    mistakes: (Array.isArray(o.mistakes) ? o.mistakes : []).filter(x => x && x.from && x.to && norm(x.from) !== norm(x.to)).slice(0, 6).map(x => ({ from: String(x.from).slice(0, 120), to: String(x.to).slice(0, 120), why: String(x.why || '').slice(0, 120) })) };
+    mistakes: (Array.isArray(o.mistakes) ? o.mistakes : []).filter(x => x && x.from && x.to && norm(x.from) !== norm(x.to) && !(voice && (strip(x.from).replace(/[^a-z0-9]+/g, ' ').trim() === strip(x.to).replace(/[^a-z0-9]+/g, ' ').trim() || /розпізна|нерозбірлив|недочут/i.test(String(x.why || ''))))).slice(0, 6).map(x => ({ from: String(x.from).slice(0, 120), to: String(x.to).slice(0, 120), why: String(x.why || '').slice(0, 120) })) };
 }
 /** оцінка усної відповіді. Старий воркер ще не знає виду oral: тоді оцінюємо як письмовий текст */
 async function orEval(t, lv, v, scn) {
   const text = String(v.text || '').trim().slice(0, 3000), w = lv === 'A2' ? [40, 90] : [70, 150];
-  try { return aiMarks((await aiCall('oral', { lv, tk: t.kind, task: t.q, pts: t.pts || [], sec: v.sec || 0, typed: v.src === 'typed' ? 1 : 0, scn: String(scn || '').slice(0, 1200), text })).out); }
+  try { return aiMarks((await aiCall('oral', { lv, tk: t.kind, task: t.q, pts: t.pts || [], sec: v.sec || 0, typed: v.src === 'typed' ? 1 : 0, scn: String(scn || '').slice(0, 1200), text })).out, v.src !== 'typed'); }
   catch (e) { if (e.code !== 'kind') throw e; }
   return aiMarks((await aiCall('b1w', { lv, task: t.q + ' (усна відповідь: розділові знаки й великі літери не важливі)', min: w[0], max: w[1], text })).out);
 }
@@ -5508,7 +5556,7 @@ function orTopic(main, E, t) {
   const n = E.topics.indexOf(t) + 1, svg = t.pic && E.pics && E.pics[t.pic], old = Store.get(orKey(t.id), null);
   const res = h('div', { class: 'col', style: 'gap:14px' }), act = h('div', { class: 'row wrap', style: 'justify-content:center' });
   const show = (r, prev, when) => res.replaceChildren(h('div', { class: 'card', style: 'gap:10px' }, h('div', { class: 'spread' }, h('h3', null, 'Оцінка ШІ · ' + orSum(r.sc) + ' з 20'), when ? h('span', { class: 'tiny muted' }, when) : prev != null && orSum(r.sc) > prev ? h('span', { class: 'rvchip ok' }, 'було ' + prev) : null), marksBody(r)));
-  const box = speakBox(t.sec, null, () => acts());
+  const box = speakBox(t.sec, null, () => acts(), sttCtx(t.q + ' (' + t.qs + ')', t.ph));
   const acts = () => { const v = box.get(); act.replaceChildren(...(v.text ? [aiOn() ? aiButton('Оцінити відповідь', async () => {
     orStop(); const v = box.get(); if (exWords(v.text) < 12) { toast('Замало тексту для оцінки: скажи хоча б 3–4 речення'); return; }
     const prev = S.ex && S.ex.or && S.ex.or[t.id] ? S.ex.or[t.id].best : null;
@@ -5853,7 +5901,7 @@ function aiSettingsCard() {
     h('label', { class: 'small b' }, 'Адреса воркера'), h('div', { class: 'row wrap', style: 'gap:8px' }, url, h('button', { class: 'btn ghost small', onclick: () => { const v = url.value.trim(); if (!okUrl(v)) { toast('Адреса має бути на кшталт https://…workers.dev'); return; } saveAi({ url: v.replace(/\/$/, '') }); } }, 'Зберегти')),
     h('label', { class: 'small b' }, 'Запитів на людину на день (на тебе ліміт не діє)'), h('div', { class: 'row wrap', style: 'gap:8px' }, lim, h('button', { class: 'btn ghost small', onclick: () => saveAi({ limit: Math.max(0, Math.min(1000, parseInt(lim.value, 10) || 0)) }) }, 'Зберегти')),
     h('div', { class: 'row wrap', style: 'gap:8px' },
-      h('button', { class: 'btn ghost small', disabled: !aiOn(), onclick: async e => { const b = e.currentTarget; b.disabled = true; try { const j = await aiCall('ping', {}); STT = !!j.stt; toast('Працює: ' + j.provider + (j.model ? ' · ' + j.model : '') + ' · розпізнавання голосу: ' + (j.stt ? 'є' : 'немає прив\'язки AI у воркері')); } catch (er) { toast(er.message); } b.disabled = false; } }, 'Перевірити зв\'язок'),
+      h('button', { class: 'btn ghost small', disabled: !aiOn(), onclick: async e => { const b = e.currentTarget; b.disabled = true; try { const j = await aiCall('ping', {}); STT = !!j.stt; STTV = j.sttv || 1; toast('Працює: ' + j.provider + (j.model ? ' · ' + j.model : '') + ' · розпізнавання голосу: ' + (j.stt ? 'є' : 'немає прив\'язки AI у воркері')); } catch (er) { toast(er.message); } b.disabled = false; } }, 'Перевірити зв\'язок'),
       h('button', { class: 'btn ghost small', disabled: !AI.url, onclick: async e => {
         const b = e.currentTarget; b.disabled = true;
         try { const tok = await window.Cloud.idToken(); const r = await fetch(AI.url.replace(/\/$/, '') + '/check', { headers: { authorization: 'Bearer ' + tok } }); const t = await r.text();
@@ -6375,6 +6423,7 @@ function helpSections() {
       '**«Тренажери» → «Говоріння»**: 20 тем, 10 рівня A2 і 10 рівня B1. Є розповіді, картинки й ситуації (лікар, вокзал, магазин).',
       ['ul', 'Прочитай завдання й опорні фрази, натисни кнопку з мікрофоном і говори. Програма запише твої слова текстом.', 'Якщо якесь слово розпізналося не так, виправ його в тексті. Коми й великі літери не важливі.', aiOn() ? 'Натисни **«Оцінити відповідь»**: ШІ поставить до 5 балів за завдання, граматику, слова й зв\'язність і покаже помилки. Вимову він не оцінює.' : 'Порівняй свою відповідь зі зразком унизу сторінки.', 'Зразок відповіді можна послухати й перемкнути: каже він або каже вона.'],
       '**Мікрофон.** Поки говориш, смужки під кнопкою рухаються: так видно, що тебе чути. Після зупинки текст з\'являється за кілька секунд, а кнопка «Мій запис» дає себе послухати. Якщо розпізнавання не спрацювало, натисни «Розпізнати ще раз» або напиши відповідь текстом.',
+      '**Уточнення.** Програма іноді недочуває слова через акцент, тому ШІ відновлює їх за змістом. Під текстом видно, що саме він змінив: торкнись слова, щоб повернути, як було. Твоїх граматичних помилок він не виправляє, їх покаже оцінка. Довготу й гачки в усній відповіді не оцінюємо.',
       '**Приватність.** Запис надсилається на сервер лише для того, щоб перетворити його на текст, і там не зберігається. Якщо серверне розпізнавання вимкнено, звук обробляє служба браузера (у Chrome це Google, у Safari — Apple).'] } : null,
     prepOn() ? { id: 'prep', t: 'Завдання тижня й підготовка до тесту', b: [
       'На «Сьогодні» є картка **«Завдання тижня»**: одне типове завдання мовного іспиту на 5–15 хвилин. Зробив — картка ховається до понеділка. Пропущений тиждень нічого не ламає: завдання просто чекає.',
@@ -6976,7 +7025,7 @@ VIEWS.add = main => {
   }
   main.append(h('div', { class: 'stack', style: 'max-width:820px' }, h('h1', null, 'Додати урок'),
     h('p', { class: 'muted' }, 'Встав JSON уроку, який дав Claude за шаблоном (можна обидві частини разом), або вибери файл .json. Платформа перевірить формат і покаже урок перед збереженням.'),
-    aiOn() ? h('a', { class: 'card', href: '#builder', style: 'text-decoration:none;color:inherit;border-color:var(--ok-b)' }, h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px' }, h('span', { class: 'b' }, 'Конструктор уроку лексики'), h('span', { class: 'small muted' }, 'Презентація або скріни → слова → вправи від ШІ → перевірка. Близько 20 хвилин')), icon('pen'))) : null,
+    aiOn() ? h('a', { class: 'card', href: '#builder', style: 'text-decoration:none;color:inherit;border-color:var(--ok-b)' }, h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px' }, h('span', { class: 'b' }, 'Конструктор уроку лексики'), h('span', { class: 'small muted' }, 'Презентація або скріни → слова → вправи від ШІ → перевірка')), icon('pen'))) : null,
     h('a', { class: 'card', href: '#howto', style: 'text-decoration:none;color:inherit' }, h('div', { class: 'spread' }, h('div', { class: 'col', style: 'gap:2px' }, h('span', { class: 'b' }, 'Як отримати урок у безкоштовному чаті Claude'), h('span', { class: 'small muted' }, 'Покрокова інструкція і шаблони запиту')), icon('book'))),
     h('div', { class: 'card' }, h('label', { for: 'lessonjson', class: 'b' }, 'JSON уроку'), ta, h('div', { class: 'row wrap' }, h('button', { class: 'btn', onclick: check }, 'Перевірити'), h('label', { class: 'btn ghost small', style: 'display:inline-flex;align-items:center' }, 'Вибрати файл', file))),
     out,
