@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.20.0 (25.12.2026)';
+const APP_VERSION = '4.21.0 (25.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -860,9 +860,9 @@ function switchProfile() {
 }
 
 /* ---------- озвучка (лише якщо є словацький голос) ---------- */
-let SK_VOICE = null;
+let SK_VOICE = null, SK_VOICE2 = null;
 let VOICE_READY = false;
-function findVoice() { try { const vs = speechSynthesis.getVoices(); SK_VOICE = vs.find(v => /^sk/i.test(v.lang)) || null; if (vs.length) VOICE_READY = true; } catch (e) { SK_VOICE = null; } }
+function findVoice() { try { const vs = speechSynthesis.getVoices(); SK_VOICE = vs.find(v => /^sk/i.test(v.lang)) || null; SK_VOICE2 = SK_VOICE && vs.find(v => /^sk/i.test(v.lang) && v.name !== SK_VOICE.name && v.localService === SK_VOICE.localService) || null; if (vs.length) VOICE_READY = true; } catch (e) { SK_VOICE = null; } }
 /** словацького голосу немає на цьому пристрої. Список голосів підвантажується не одразу,
    тож «немає» кажемо лише після того, як браузер його віддав (або через 4 с тиші). */
 const ttsMissing = () => !('speechSynthesis' in window) || (VOICE_READY && !SK_VOICE);
@@ -886,7 +886,31 @@ setTimeout(() => {
   if (PROFILE && $('#side')) { if ($('#player').hidden && (ROUTE.split('-')[0] === 'more' || (!had && SK_VOICE))) render(); else renderNav(ROUTE.split('-')[0]); }
 }, 4000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !SK_VOICE) { findVoice(); if (SK_VOICE) { ttsReport(); if (PROFILE && $('#side') && $('#player').hidden) render(); } } });
-function stopSpeech() { try { speechSynthesis.cancel(); } catch (e) { } audStop(); spkDone(); }
+/** «– Ahoj! – Ahoj, ako sa máš?» → окремі репліки. Нова репліка: тире після кінця речення й перед великою літерою.
+    talk: справжній діалог (без слів автора), тоді голоси чергуються */
+const SAY_GAP = 700;
+function sayParts(text) {
+  const t = String(text).trim(), p = t.replace(/^[–—-]\s+/, '').replace(/([.!?…]["“”»]?)\s+[–—-]\s+(?=["„“«]?\p{Lu})/gu, '$1\u0001').split('\u0001').map(x => x.trim()).filter(Boolean);
+  const talk = p.length > 1 && !/[,.!?…]\s+[–—-]\s+\p{Ll}/u.test(t), nar = talk && !/^[–—-]/.test(t) && (p[0].match(/[.!?…]/g) || []).length > 2;
+  return { p, who: i => !talk || (nar && !i) ? 0 : (i + (nar ? 1 : 0)) % 2 ? 2 : 1 };
+}
+/** хто говорить: 0 — один голос, 1 і 2 — двоє. Є два словацькі голоси — кожному свій, немає — другий говорить нижче */
+function sayWho(u, who) { const two = who === 2 && SK_VOICE2; u.voice = two ? SK_VOICE2 : SK_VOICE; u.lang = u.voice.lang; u.pitch = !who || SK_VOICE2 ? 1 : who === 2 ? 0.75 : 1.1; }
+let SAY_T = null, SAY_N = 0;
+/** усе скасовує: і голос, і паузу перед наступною реплікою */
+function sayCancel() { SAY_N++; clearTimeout(SAY_T); SAY_T = null; try { speechSynthesis.cancel(); } catch (e) { } }
+function sayRun(text, rate, onStart, onEnd) {
+  const { p, who } = sayParts(text), me = ++SAY_N; let i = 0;
+  const go1 = () => {
+    if (me !== SAY_N) return; if (i >= p.length) { if (onEnd) onEnd(); return; }
+    const u = new SpeechSynthesisUtterance(p[i]); sayWho(u, who(i)); u.rate = rate || 0.9;
+    if (!i) u.onstart = onStart; i++; let end = false;
+    u.onend = u.onerror = () => { if (end || me !== SAY_N) return; end = true; if (i >= p.length) { if (onEnd) onEnd(); } else SAY_T = setTimeout(go1, SAY_GAP); };
+    speechSynthesis.speak(u);
+  };
+  go1();
+}
+function stopSpeech() { sayCancel(); audStop(); spkDone(); }
 /* скільки секунд словацької прозвучало: щоб бачити, чи набирається 20 хв слуху на тиждень */
 const AUD = { t0: 0, s: 0 };
 const audStart = () => { AUD.t0 = Date.now(); };
@@ -899,13 +923,11 @@ function sayToggle(text, rate, btn) {
   if (!SK_VOICE || S.settings.tts === false) return false;
   const t = String(text).replace(/\(.*?\)/g, '');
   try {
-    if (btn && SPK && SPK.btn === btn) { speechSynthesis.cancel(); audStop(); spkDone(); return true; }
-    speechSynthesis.cancel(); audStop(); spkDone();
-    const u = new SpeechSynthesisUtterance(t); u.voice = SK_VOICE; u.lang = SK_VOICE.lang; u.rate = rate || 0.9;
+    if (btn && SPK && SPK.btn === btn) { sayCancel(); audStop(); spkDone(); return true; }
+    sayCancel(); audStop(); spkDone();
     const me = { t, btn }; SPK = me;
     if (btn) { btn.classList.add('speaking'); btn.setAttribute('aria-pressed', 'true'); }
-    u.onstart = audStart; u.onend = u.onerror = () => { if (SPK === me) { audStop(); spkDone(); } };
-    speechSynthesis.speak(u); return true;
+    sayRun(t, rate, audStart, () => { if (SPK === me) { audStop(); spkDone(); } }); return true;
   } catch (e) { return false; }
 }
 try { findVoice(); speechSynthesis.onvoiceschanged = () => { const had = !!SK_VOICE, ready = VOICE_READY; findVoice(); ttsReport(); if (ONB) ONB.draw(); if (!PROFILE || !$('#side')) return; if (!had && SK_VOICE && $('#player').hidden) render(); else if (!ready && VOICE_READY && !SK_VOICE) { if (ROUTE.split('-')[0] === 'more' && $('#player').hidden) render(); else renderNav(ROUTE.split('-')[0]); } }; } catch (e) { }
@@ -916,12 +938,20 @@ function speakBtn(text, light) {
   return h('button', { class: 'iconbtn spk', type: 'button', 'aria-label': 'Озвучити (ще раз — зупинити)', 'aria-pressed': 'false', style: light ? 'color:#fff' : null, onclick: e => sayToggle(text, 0.9, e.currentTarget) }, icon('speak'));
 }
 
+/** велике слово картки без переносу посередині: «oranžový / oranžová / oranžové» → «oranžový, -á, -é»;
+    форми в дужках — меншим рядком нижче; довга пара «psychológ / psychologička» — кожне слово на своєму рядку */
+function skWord(text) {
+  const t = String(text || '').trim(), m = t.match(/^(.+?)\s*\(([^)]*)\)$/), main = m ? m[1] : t, p = main.split(/\s+\/\s+/), one = p.length > 1 && p.every(x => !/\s/.test(x));
+  const w = x => h('span', { class: 'fwn' }, x), end = p.length === 3 ? ['ý,á,é', 'y,a,e'].map(e => e.split(',')).find(k => { const b = p[0].slice(0, -1); return b.length > 1 && p.every((x, i) => x === b + k[i]); }) : null;
+  const big = end ? p[0] + ', -' + end[1] + ', -' + end[2] : main, long = Math.max(...(one && !end ? p : big.split(/\s+/)).map(x => x.length)), size = big.length > 26 || long > 15 ? ' s3' : big.length > 15 || long > 12 ? ' s2' : '';
+  return h('span', { class: 'fwx' + size }, h('span', { class: 'fwm' }, ...(one && !end && big.length > 18 ? p.flatMap((x, i) => [i ? ' ' : '', w(x + (i < p.length - 1 ? ' /' : ''))]) : [big.length <= 18 ? w(big) : big])), m ? h('span', { class: 'fws' }, m[2]) : null);
+}
 /* ---------- блоки шпаргалок ---------- */
 function renderBlocks(blocks) {
   return h('div', { class: 'blocks' }, (blocks || []).map(b => {
     if (b.t === 'p') return h('p', null, rich(b.x));
     if (b.t === 'h') return h('h4', null, rich(b.x));
-    if (b.t === 'trap') return h('div', { class: 'trap' }, rich(b.x));
+    if (b.t === 'trap') return h('div', { class: 'trap' }, rich(String(b.x).replace(/^Пастк[аи]:\s*/, '')));
     if (b.t === 'list') return h('ul', null, b.items.map(x => h('li', null, rich(x))));
     if (b.t === 'table') return h('div', { class: 'tablewrap' }, h('table', null, b.head ? h('thead', null, h('tr', null, b.head.map(c => h('th', null, rich(c))))) : null, h('tbody', null, b.rows.map(r => h('tr', null, r.map(c => h('td', null, rich(c))))))));
     return null;
@@ -1580,7 +1610,7 @@ RENDER.learn = (it, root) => {
   const c = it.card; let shown = false;
   if (it.peek) { /* «Мінімум до заняття»: слово лише показуємо, у картки не додаємо */
     const first = PL.items.findIndex(x => x.peek) === PL.i;
-    put(root, h('h2', null, 'Слово з уроку курсу'), h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: 'sk' }, c.sk), speakBtn(c.sk)), h('div', { class: 'tr' }, c.uk), c.ex ? h('div', { class: 'ex', lang: 'sk' }, c.ex) : null), first ? h('p', { class: 'tiny muted', style: 'text-align:center' }, 'У картки це слово не йде: туди воно потрапить, коли дійдеш до цього уроку.') : null);
+    put(root, h('h2', null, 'Слово з уроку курсу'), h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: 'sk' }, skWord(c.sk)), speakBtn(c.sk)), h('div', { class: 'tr' }, c.uk), c.ex ? h('div', { class: 'ex', lang: 'sk' }, c.ex) : null), first ? h('p', { class: 'tiny muted', style: 'text-align:center' }, 'У картки це слово не йде: туди воно потрапить, коли дійдеш до цього уроку.') : null);
     return { primary: { label: 'Далі', fn: next } };
   }
   const tr = h('div', { class: 'tr', hidden: true }, c.uk);
@@ -1591,7 +1621,7 @@ RENDER.learn = (it, root) => {
     h('button', { class: 'btn grow', onclick: () => done(true) }, 'Вже знаю'));
   function show() { shown = true; tr.hidden = false; if (ex) ex.hidden = false; reveal.hidden = true; knew.hidden = false; }
   function done(k) { if (srsLearn(it.L, c, k) === 'new') it.newCard = it.L.id + ':' + c.id; save(); next(); }
-  put(root, h('h2', null, 'Нове слово'), h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: 'sk' }, c.sk), speakBtn(c.sk)), tr, ex, reveal), knew);
+  put(root, h('h2', null, 'Нове слово'), h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: 'sk' }, skWord(c.sk)), speakBtn(c.sk)), tr, ex, reveal), knew);
   return { keys: e => { if (e.key === 'Enter' || e.key === ' ') { if (!shown) show(); else done(true); return true; } if (shown && e.key === '1') { done(false); return true; } if (shown && e.key === '2') { done(true); return true; } }, focus: reveal };
 };
 
@@ -1742,7 +1772,7 @@ RENDER.flash = (it, root) => {
   }
   if (it.again) put(root, h('div', { class: 'tiny b', style: 'color:var(--blue-t)' }, it.learn ? 'Нове слово: ще раз, щоб закріпити' : 'Ще раз — щоб точно запам\'ятати'));
   put(root, h('h2', null, toSk ? 'Як це словацькою?' : 'Що це означає?'),
-    h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: toSk ? 'uk' : 'sk' }, front), !toSk ? speakBtn(c.sk) : null), write && cardPair(c) ? h('div', { class: 'tiny muted', style: 'text-align:center;margin-top:-6px' }, 'Напиши обидві форми через /') : null, inp, write ? diaBar(inp) : null, verdict, bk, ex, mn, reveal), grade, note);
+    h('div', { class: 'flash' }, h('div', { class: 'row' }, h('div', { class: 'fw', lang: toSk ? 'uk' : 'sk' }, toSk ? front : skWord(front)), !toSk ? speakBtn(c.sk) : null), write && cardPair(c) ? h('div', { class: 'tiny muted', style: 'text-align:center;margin-top:-6px' }, 'Напиши обидві форми через /') : null, inp, write ? diaBar(inp) : null, verdict, bk, ex, mn, reveal), grade, note);
   return {
     keys: e => {
       if (!shown) { if (e.key === 'Enter' || (!write && e.key === ' ')) { write ? check() : show(); return true; } return; }
@@ -2011,7 +2041,7 @@ RENDER.input = (it, root) => {
 };
 
 /* ---------- нові типи: переклад, складання, диктант, говоріння ---------- */
-function say(text, rate) { if (!SK_VOICE || S.settings.tts === false) return false; try { speechSynthesis.cancel(); audStop(); spkDone(); const u = new SpeechSynthesisUtterance(String(text).replace(/\(.*?\)/g, '')); u.voice = SK_VOICE; u.lang = SK_VOICE.lang; u.rate = rate || 0.9; u.onstart = audStart; u.onend = u.onerror = audStop; speechSynthesis.speak(u); return true; } catch (e) { return false; } }
+function say(text, rate) { if (!SK_VOICE || S.settings.tts === false) return false; try { sayCancel(); audStop(); spkDone(); sayRun(String(text).replace(/\(.*?\)/g, ''), rate, audStart, audStop); return true; } catch (e) { return false; } }
 const canSay = () => !!SK_VOICE && S.settings.tts !== false;
 /** речення порівнюються без розділових знаків і регістру */
 function normS(s) { return String(s || '').normalize('NFC').toLowerCase().replace(/[’']/g, "'").replace(/[.,!?;:„“"”«»()…–—]/g, ' ').replace(/\s-\s/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -2192,9 +2222,12 @@ RENDER.build = (it, root) => {
   function check() {
     if (PL.ctl.locked || !line.length) return;
     const val = line.map(x => x.w).join(' ');
-    let res = checkSent(val, [t.sk].concat(t.alt || [])); if (res.status === 'bad') res = softSent(val, [t.sk].concat(t.alt || []), t.uk) || res; if (res.status === 'almost') res.status = 'ok'; res.why = t.why; res.user = res.user || val;
+    const keys = [t.sk].concat(t.alt || [], (it.mkey && S.accepted && S.accepted[it.mkey]) || []);
+    let res = checkSent(val, keys); if (res.status === 'bad') res = softSent(val, keys, t.uk) || res; if (res.status === 'almost') res.status = 'ok'; res.why = t.why; res.user = res.user || val;
     lineEl.classList.add(res.status === 'ok' ? 'ok' : 'bad');
     feedback(it, res);
+    /* усі слова на місці, інший лише порядок: ШІ дивиться, чи так теж можна */
+    if (res.status === 'bad' && line.length === words.length && t.uk && aiOn()) aiAutoJudge(it, val);
   }
   return { primary: { label: 'Перевірити', fn: check, disabled: true, keys: 'Enter · перевірити' }, keys: e => { if (e.key === 'Enter' && !PL.ctl.locked) { check(); return true; } if (e.key === 'Backspace' && !PL.ctl.locked && line.length) { line.pop(); draw(); return true; } } };
 };
@@ -3498,7 +3531,7 @@ function numItem(mod, pref) {
     const wrong = m === 30 ? ['pol ' + hourL(h), 'pol na ' + hourA(next), 'pol ' + hourA(next)] : m === 15 ? ['štvrť na ' + hourA(h), 'štvrť po ' + hourA(h), 'štvrť na ' + hourL(next)] : ['tri štvrte na ' + hourA(h), 'tri štvrte po ' + hourA(h), 'štvrť na ' + hourA(next)];
     const why = 'Рахуємо до **наступної** години: ' + h + ':' + m + ' = **' + a + '**.';
     if (Math.random() < 0.5) return Object.assign(base('q', h + ':' + m), { type: 'choice', task: ch('Koľko je hodín?', a, wrong, { sk: h + ':' + m, rh: ':15 — štvrť na…, :30 — pol…, :45 — tri štvrte na… Рахуємо до **наступної** години.', why }) });
-    return Object.assign(base('qi', h + ':' + m), { type: 'tr', task: tr('Koľko je hodín?', h + ':' + m, [a, 'Je ' + a + '.'], { why }) });
+    return Object.assign(base('qi', h + ':' + m), { type: 'tr', task: tr('Koľko je hodín?', h + ':' + m, [a, 'Je ' + a + '.'].concat(m === 45 ? [a.replace('tri štvrte', 'trištvrte'), 'Je ' + a.replace('tri štvrte', 'trištvrte') + '.'] : []), { why }) });
   }
   if (mod === 'ceny') {
     if (Math.random() < 0.5) { const y = rnd(1, 99), a = agePhrase(y); return Object.assign(base('y', y), { type: 'tr', task: tr('Koľko máš rokov?', 'Скажи, що тобі ' + y + ' ' + (y % 10 === 1 && y !== 11 ? 'рік' : [2, 3, 4].includes(y % 10) && ![12, 13, 14].includes(y) ? 'роки' : 'років'), ['Mám ' + a + '.', a], { why: '1 rok, 2–4 roky, 5+ і 21… — **rokov**. Тут: **Mám ' + a + '.**' }) }); }
@@ -4351,14 +4384,16 @@ function aiButton(label, run, cls) {
   return b;
 }
 const aiBox = (...kids) => h('div', { class: 'aibox' }, h('div', { class: 'aihead' }, icon('spark'), 'ШІ-помічник'), ...kids);
+/** речення про крапки й розділові знаки прибираємо: платформа їх не перевіряє */
+function noPunct(x) { const t = String(x || '').trim(), o = t.replace(/([.!?…][»"”*]*)(?=\s+[«„"*]*\p{Lu})/gu, '$1\u0001').split('\u0001').filter(q => !/крапк|розділов|пунктуац/i.test(q)).join('').trim(); return o.length > 20 ? o : t; }
 /** «Чому так?» після неправильної відповіді — пояснення внизу завдання */
 function aiExplainBtn(it, res) {
   const t = it.task || {};
-  const ans = res.answer || (Array.isArray(t.a) ? t.a[0] : t.o && t.o[t.a]) || '';
+  const bld = it.type === 'build', bare = x => bld ? String(x).replace(/[.!?…]+\s*$/, '') : String(x), ans = bare(res.answer || (Array.isArray(t.a) ? t.a[0] : t.o && t.o[t.a]) || '');
   return aiButton('Пояснити · ШІ', async b => {
-    const j = await aiCall('explain', { q: t.q || '', sk: t.sk || '', uk: t.uk || t.ukq || '', ans: String(ans), user: String(it._user || '') });
+    const j = await aiCall('explain', { bld: bld ? 1 : 0, q: t.q || (bld ? 'Склади речення з готових слів у правильному порядку' : ''), sk: bare(t.sk || ''), uk: t.uk || t.ukq || '', ans: String(ans), user: String(it._user || '') });
     const host = $('#pl-body'); if (!host || PL.cur !== it) return;
-    const box = aiBox(h('div', { class: 'small', style: 'white-space:pre-wrap' }, rich(String(j.out || ''))));
+    const box = aiBox(h('div', { class: 'small', style: 'white-space:pre-wrap' }, rich(noPunct(j.out))));
     (host.querySelector('.pl-inner') || host).append(box); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); b.remove();
   }, 'link small aib');
 }
@@ -4371,7 +4406,7 @@ function aiAutoOk(val, answers) {
 async function aiAutoJudge(it, val) {
   const fb = $('#pl-foot .fb'); if (!fb) return;
   const box = h('div', { class: 'small aiauto', role: 'status' }, icon('spark'), h('span', null, 'ШІ дивиться, чи твій варіант теж правильний…')); { const act = fb.querySelector('.fbact'); if (act) fb.insertBefore(box, act); else fb.append(box); }
-  let j = null; try { j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [], user: val }); } catch (e) { if (box.isConnected) box.replaceWith(ownRightBtn(it, val)); return; }
+  let j = null; try { j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [it.task.sk].concat(it.task.alt || []).filter(Boolean), user: val }); } catch (e) { if (box.isConnected) box.replaceWith(ownRightBtn(it, val)); return; }
   const ok = !!(j.out && j.out.ok), why = String((j.out && j.out.why) || '');
   if (ok && !it._own) { it._own = true; ownAccept(it, val); if (!box.isConnected) { toast('Твій переклад теж правильний, зараховано: «' + val.trim().slice(0, 60) + '»'); return; } }
   if (!box.isConnected) return;
@@ -4477,7 +4512,7 @@ function patchCard(P, out) {
 /** «Перевірити мій варіант» у перекладі: ШІ вирішує, чи переклад правильний; так — зараховуємо, як «Мій варіант теж правильний» */
 function aiJudgeBtn(it, val) {
   return aiButton('Перевірити мій варіант · ШІ', async b => {
-    const j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [], user: val });
+    const j = await aiCall('judge', { uk: it.task.uk || '', exp: it.task.a || [it.task.sk].concat(it.task.alt || []).filter(Boolean), user: val });
     const ok = !!(j.out && j.out.ok), why = String((j.out && j.out.why) || '');
     if (ok && PL.cur === it && !it._own) { it._own = true; ownAccept(it, val); fbFlip(it); }
     const host = $('#pl-body'); if (!host || PL.cur !== it) return;
@@ -5035,15 +5070,15 @@ function exQ(q, num, val, onPick, ord, rv, uk) {
 }
 /* ---------- озвучення записів аудіювання: репліки «A:»/«B:» — різною висотою голосу ---------- */
 let EX_AU = null;
-function exAuStop() { if (EX_AU) { EX_AU.stop = true; EX_AU = null; } try { speechSynthesis.cancel(); } catch (e) { } }
+function exAuStop() { if (EX_AU) { EX_AU.stop = true; EX_AU = null; } sayCancel(); }
 function exAuPlay(lines, onEnd) {
   exAuStop(); const me = { stop: false }; EX_AU = me; let i = 0;
   const nextLine = () => {
     if (me.stop) return; if (i >= lines.length) { if (EX_AU === me) EX_AU = null; onEnd(); return; }
     const raw = String(lines[i++]), m = raw.match(/^([AB]):\s*/), t = m ? raw.slice(m[0].length) : raw;
     try {
-      const u = new SpeechSynthesisUtterance(t); u.voice = SK_VOICE; u.lang = SK_VOICE.lang; u.rate = 0.9; u.pitch = m && m[1] === 'B' ? 1.3 : 1;
-      u.onend = u.onerror = () => setTimeout(nextLine, m ? 350 : 600); speechSynthesis.speak(u);
+      const u = new SpeechSynthesisUtterance(t); sayWho(u, !m ? 0 : m[1] === 'B' ? 2 : 1); u.rate = 0.9;
+      u.onend = u.onerror = () => setTimeout(nextLine, SAY_GAP); speechSynthesis.speak(u);
     } catch (e) { me.stop = true; onEnd(); }
   };
   nextLine();
@@ -5407,7 +5442,7 @@ function mywCard(open) {
     box.replaceChildren(...w.map(x => h('span', { class: 'chip myw' }, h('span', { lang: 'sk' }, x), h('button', { type: 'button', class: 'mywx', 'aria-label': 'Прибрати ' + x, html: I.x, onclick: () => { mywSet(mywGet().w.filter(y => y !== x)); draw(); } })))); };
   const add = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } const f = mywAdd(v); if (f.length) { inp.value = ''; toast('Додано: ' + f.join(', ')); } else toast(mywGet().w.length >= 20 ? 'Тут уміщується до 20 назв' : 'Така назва вже є'); draw(); };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }); draw();
-  return h('details', { class: 'hsec fold', open: open || null }, h('summary', null, h('span', { class: 'col', style: 'gap:0;min-width:0' }, h('span', null, 'Мої імена й назви'), n), icon('back')),
+  return h('details', { class: 'hsec fold mywbox', open: open || null }, h('summary', null, h('span', { class: 'col', style: 'gap:0;min-width:0' }, h('span', null, 'Мої імена й назви'), n), icon('back')),
     h('div', { class: 'hbody' }, h('p', { class: 'small muted' }, 'Ім\'я, місто, школа, імена рідних. Можна писати українською, програма запише їх латинкою. Перевір написання: саме так вони з\'являтимуться в тексті.'), h('div', { class: 'row', style: 'gap:8px' }, inp, h('button', { class: 'btn small', type: 'button', onclick: add }, 'Додати')), box));
 }
 /** підказка для розпізнавання: завдання й опорні фрази теми (без трикрапок і варіантів через «/») */
@@ -5600,7 +5635,15 @@ function orSaveScore(t, r) {
   X.orh = (Array.isArray(X.orh) ? X.orh : []).concat({ at, id: t.id, p }).slice(-60); save();
 }
 const orHist = () => (S.ex && Array.isArray(S.ex.orh) ? S.ex.orh : []).filter(x => x && Number.isFinite(x.p));
+/** перший захід у «Говоріння»: одна невелика підказка, далі не показуємо (діє й у тестовому режимі) */
+function oralTip() {
+  if (!canRec() || !aiOn() || !$('#player').hidden || Store.get('or.tip.' + PROFILE, false) || (S.news && S.news.ortip)) return;
+  const seen = () => { Store.set('or.tip.' + PROFILE, true); if (!testOn()) { S.news = Object.assign({}, S.news, { ortip: today() }); save(); } };
+  seen(); dialog('ШІ може недочути назву', h('p', null, 'Імена, міста, школи він іноді чує неправильно. Впиши свої в блок «Мої імена й назви» на сторінці завдання, і він писатиме їх так, як треба.'),
+    [['Зрозуміло', () => { }, 'ghost'], ['Вписати зараз', () => { const d = document.querySelector('details.mywbox'); if (!d) return; d.open = true; d.scrollIntoView({ block: 'center' }); const i = d.querySelector('input'); if (i) i.focus({ preventScroll: true }); }]]);
+}
 VIEWS.oral = (main, sub) => {
+  setTimeout(() => { if (ROUTE.split('-')[0] === 'oral' && !document.querySelector('#dlg')) oralTip(); }, 400);
   const E = exOral(); if (!E) { main.append(h('div', { class: 'stack' }, trBack('oral'), h('h1', null, 'Говоріння'), h('div', { class: 'note' }, 'Теми ще не додано.'))); return; }
   if (sub) { const t = E.topics.find(x => x.id === sub); if (!t) { go('oral'); return; } orTopic(main, E, t); return; }
   const R = (S.ex && S.ex.or) || {}, H = orHist(), from = weekStart(), wk = H.filter(x => dstr(new Date(x.at)) >= from).length;
