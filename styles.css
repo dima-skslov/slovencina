@@ -1037,6 +1037,30 @@ a.scn:hover{border-color:var(--ok-b)}
 .fwx .fws{font-size:19px;font-weight:800;color:var(--muted);line-height:1.3}
 @media (max-width:360px){.fwx.s2{font-size:.78em}.fwx.s3{font-size:.68em}.fwx .fwn{white-space:normal}}
 
+/* ---------- 4.23: розбір помилок ---------- */
+.mrz{gap:12px}
+.mrz-c{border-top:2px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:12px}
+.mrz-h{display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;color:inherit;font:inherit;width:100%;min-height:44px;cursor:pointer}
+.mrz-n{width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:15px;background:var(--orange-l);color:var(--orange-ink)}
+.mrz-n.ok{background:var(--green-l);color:var(--green-ink)}
+.mrz-n svg{width:18px;height:18px}
+
+/* ---------- 4.24: домашка ---------- */
+.hwdrop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 16px;border:2px dashed var(--line2);border-radius:16px;background:var(--surface);color:inherit;font:inherit;cursor:pointer;text-align:center}
+.hwdrop:hover{border-color:var(--green)}
+.hwdrop[hidden]{display:none}
+.hwpics{display:flex;gap:10px;flex-wrap:wrap}
+.hwpics[hidden]{display:none}
+.hwpics.me{align-self:flex-end;justify-content:flex-end}
+.hwp{position:relative}
+.hwth{padding:0;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);width:96px;height:96px;cursor:pointer;display:block}
+.hwth img{width:100%;height:100%;object-fit:cover;display:block}
+.hwx{position:absolute;top:-10px;right:-10px;width:30px;height:30px;border-radius:50%;border:2px solid var(--card);background:var(--ink);color:var(--card);font-size:18px;line-height:1;cursor:pointer}
+.hwbig{max-width:100%;max-height:70vh;border-radius:12px;display:block;margin:0 auto}
+.hwrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:2px solid var(--line);border-radius:16px;background:var(--card);text-decoration:none;color:inherit}
+.hwrow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hwrow .mrz-n:not(.ok){background:var(--surface);color:var(--muted)}
+
 /* ---------- темна тема: площини й кнопки (наприкінці файлу, щоб діяло на всі блоки; стани з двома класами лишаються сильнішими) ---------- */
 :where(:root[data-theme="dark"]) .card,:where(:root[data-theme="dark"]) .hsec,:where(:root[data-theme="dark"]) .msec,:where(:root[data-theme="dark"]) .stat,:where(:root[data-theme="dark"]) .rep,:where(:root[data-theme="dark"]) .orbox,:where(:root[data-theme="dark"]) .ex-q,:where(:root[data-theme="dark"]) .onb-card,:where(:root[data-theme="dark"]) .rvsum .t,:where(:root[data-theme="dark"]) .flash{background:var(--card);border-color:var(--edge)}
 :where(:root[data-theme="dark"]) .card.raised{box-shadow:0 4px 0 var(--edge-b)}
@@ -1063,3 +1087,12 @@ a.scn:hover{border-color:var(--ok-b)}
 :where(:root[data-theme="dark"]) .avatar{background:var(--raise);border-color:var(--raise);color:var(--green-t)}
 :where(:root[data-theme="dark"]) .answer,:where(:root[data-theme="dark"]) .txt,:where(:root[data-theme="dark"]) textarea{background:var(--surface);border-color:var(--line2)}
 :where(:root[data-theme="dark"]) .seg button.on,:where(:root[data-theme="dark"]) .seg a.on{background:var(--raise)}
+
+/* 4.26 «Порядок на телефоні» */
+.nowlist{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.nowles{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:2px solid var(--green);border-radius:18px;padding:14px 16px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.nowles.crs{border-color:var(--line)}
+.nowles svg{width:20px;height:20px;flex:none;transform:rotate(180deg);color:var(--muted)}
+.nowles:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.hsec.wfold summary{font-size:15px;padding:11px 16px;min-height:52px}
+.hsec.wfold .hbody{padding:0 16px 14px}

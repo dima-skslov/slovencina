@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.21.1 (25.12.2026)';
+const APP_VERSION = '4.26.0 (26.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -50,6 +50,7 @@ const I = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg>',
   path: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 0-8h-4a4 4 0 0 1 0-8h6"/></svg>',
   cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 4h12a2 2 0 0 1 2 2v10"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>',
   sheet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
   trainer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M4 12h16M4 17h7"/><circle cx="18" cy="7" r="2"/></svg>',
@@ -241,6 +242,8 @@ function mergeState(a, b) {
   const lg = {}; [older, newer].forEach(st => (st.classLog || []).forEach(e => { lg[e.ts + '|' + e.slot] = e; })); out.classLog = Object.values(lg).sort((x, y) => x.ts - y.ts).slice(-300);
   /* мої слова й виправлені переклади: на кожен запис перемагає новіший (ts), видалення — запис {gone:true} */
   ['mycards', 'fixgloss'].forEach(f => { out[f] = {}; [older, newer].forEach(st => Object.entries(st[f] || {}).forEach(([k, v]) => { if (!out[f][k] || (v.ts || 0) >= (out[f][k].ts || 0)) out[f][k] = v; })); });
+  /* розбір помилок: новіший; якщо той самий — де більше пройдено */
+  { const mz = [older.mrz, newer.mrz].filter(x => x && Array.isArray(x.c)), n = x => x.c.filter(y => y.res).length; if (mz.length) out.mrz = clone(mz.sort((x, y) => (y.at || 0) - (x.at || 0) || n(y) - n(x))[0]); }
   out.news = Object.assign({}, older.news || {}, newer.news || {});
   /* щоденна статистика з двох пристроїв: для кожного дня й виду — більший лічильник */
   out.st = {}; [older.st, newer.st].forEach(st => Object.entries(st && typeof st === 'object' ? st : {}).forEach(([d, o]) => { const t = out.st[d] = out.st[d] || {}; ['g', 'v', 'c'].forEach(k => { if (o && Array.isArray(o[k]) && (!t[k] || o[k][1] > t[k][1])) t[k] = o[k].slice(0, 2); }); }));
@@ -782,11 +785,11 @@ function render() {
   renderNav(name);
 }
 const NAV = [
-  ['today', 'Сьогодні', 'home', true], ['lessons', 'Уроки', 'path', true], ['train', 'Тренажери', 'dumbbell', true], ['cards', 'Картки', 'cards', true], ['progress', 'Мій прогрес', 'trend'], ['dict', 'Словник', 'search'], ['cheats', 'Шпаргалки', 'sheet'],
+  ['today', 'Сьогодні', 'home', true], ['lessons', 'Уроки', 'path', true], ['train', 'Тренажери', 'dumbbell', true], ['cards', 'Картки', 'cards', true], ['hw', 'Домашка', 'pen'], ['progress', 'Мій прогрес', 'trend'], ['dict', 'Словник', 'search'], ['cheats', 'Шпаргалки', 'sheet'],
   ['ai', 'ШІ-помічник', 'spark'], ['people', 'Учасники', 'users'], ['analytics', 'Аналітика', 'chart'], ['add', 'Додати урок', 'plus'], ['help', 'Довідка', 'help'], ['more', 'Налаштування', 'gear']
 ];
 /** пункти меню з урахуванням ролі: «Додати урок» — редакторам, «Учасники» — адміну (у хмарі) */
-const navItems = () => NAV.filter(([r]) => (r !== 'add' || canEdit() || !CLOUD) && (!['people', 'analytics'].includes(r) || (CLOUD && isAdmin())) && (r !== 'eslovak' || isAdmin()) && (r !== 'ai' || aiOn() || (CLOUD && isAdmin())));
+const navItems = () => NAV.filter(([r]) => (r !== 'add' || canEdit() || !CLOUD) && (!['people', 'analytics'].includes(r) || (CLOUD && isAdmin())) && (r !== 'eslovak' || isAdmin()) && (r !== 'hw' || (CLOUD && aiOn())) && (r !== 'ai' || aiOn() || (CLOUD && isAdmin())));
 /** позначка біля пункту меню: число помилок, нові повідомлення (адміну), відповідь на твоє повідомлення, немає озвучки */
 function navMark(r) {
   if (r === 'mistakes' && mistakeCount()) return h('span', { class: 'badge' }, mistakeCount());
@@ -907,10 +910,99 @@ function sayParts(text) {
 }
 /** хто говорить: 0 — один голос, 1 і 2 — двоє. Є два словацькі голоси — кожному свій, немає — другий говорить нижче */
 function sayWho(u, who) { const two = who === 2 && SK_VOICE2; u.voice = two ? SK_VOICE2 : SK_VOICE; u.lang = u.voice.lang; u.pitch = !who || SK_VOICE2 ? 1 : who === 2 ? 0.75 : 1.1; }
+/* ---------- живі голоси (4.22): тексти й діалоги озвучує сервер (Gemini TTS), запис лежить у нього й у кеші пристрою.
+   Де запису ще немає або мережа підвела — читає голос пристрою, як раніше ---------- */
+const AU = { i: null, el: null, n: 0, at: 0, mem: new Map(), sil: '' };
+const auNorm = t => String(t || '').replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+/** ключ запису: коротка сума тексту (cyrb53 двічі) */
+function auHash(t) {
+  const one = seed => { let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36).padStart(11, '0'); };
+  return one(1) + one(7);
+}
+const auKey = t => auHash(auNorm(t));
+const auHas = t => !!(AU.i && AU.i.size && AU.i.has(auKey(t)));
+async function auCall(body, raw) {
+  const go2 = async re => { const tok = await window.Cloud.idToken(re), ac = new AbortController(), tm = setTimeout(() => ac.abort(), body.a === 'run' ? 120000 : 25000); try { return await fetch(AI.url.replace(/\/$/, '') + '/tts', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal }); } finally { clearTimeout(tm); } };
+  let x = await go2(false); if (x.status === 401) x = await go2(true);
+  if (raw && x.ok) return x.text(); const j = await x.json(); if (!j.ok) throw Object.assign(new Error(j.detail || j.error || 'tts'), { code: j.error, wait: j.wait }); return j;
+}
+const auUrlOk = () => CLOUD && /^https:\/\/[a-z0-9.-]+\.workers\.dev\/?$/i.test(AI.url || '');
+/** що вже озвучено: раз на відкриття (і не частіше ніж раз на годину); без мережі — останній відомий перелік */
+async function auLoad(force) {
+  if (!AU.i) AU.i = new Set(Store.get('au.idx', []) || []); if (!auUrlOk() || (!force && Date.now() - AU.at < 3600000)) return null; AU.at = Date.now();
+  try { const j = await auCall({ a: 'idx' }); AU.i = new Set(j.off ? [] : j.i); Store.set('au.idx', [...AU.i]); if (canEdit() && j.sig !== undefined && !j.off) auQueue(j.sig).catch(() => { }); return j; }
+  catch (e) { return null; }
+}
+/** запис у Blob: Google віддає WAV; якщо прийшов сирий звук без заголовка — додаємо його */
+function auBlob(b64) {
+  const bin = atob(b64.replace(/\s+/g, '')), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  if (bin.startsWith('RIFF')) return new Blob([u], { type: 'audio/wav' }); if (bin.startsWith('OggS')) return new Blob([u], { type: 'audio/ogg' }); if (bin.startsWith('ID3') || (u[0] === 255 && u[1] >= 224)) return new Blob([u], { type: 'audio/mpeg' });
+  const hd = new DataView(new ArrayBuffer(44)), W = (o, x) => [...x].forEach((c, i) => hd.setUint8(o + i, c.charCodeAt(0))); W(0, 'RIFF'); hd.setUint32(4, 36 + u.length, true); W(8, 'WAVEfmt '); hd.setUint32(16, 16, true); hd.setUint16(20, 1, true); hd.setUint16(22, 1, true); hd.setUint32(24, 24000, true); hd.setUint32(28, 48000, true); hd.setUint16(32, 2, true); hd.setUint16(34, 16, true); W(36, 'data'); hd.setUint32(40, u.length, true);
+  return new Blob([hd.buffer, u], { type: 'audio/wav' });
+}
+/** адреса запису: пам'ять → кеш пристрою → сервер. На пристрої лишаємо 80 останніх */
+function auGet(k) {
+  if (AU.mem.has(k)) return AU.mem.get(k);
+  const p = (async () => {
+    let blob = null, c = null; const rq = './au/' + k; try { c = await caches.open('sk-audio'); const m = await c.match(rq); if (m) blob = await m.blob(); } catch (e) { }
+    if (!blob) { blob = auBlob(await auCall({ a: 'get', h: k }, true)); if (c) try { await c.put(rq, new Response(blob, { headers: { 'content-type': blob.type } })); const ks = await c.keys(); for (const x of ks.slice(0, Math.max(0, ks.length - 80))) await c.delete(x); } catch (e) { } }
+    return URL.createObjectURL(blob);
+  })();
+  AU.mem.set(k, p); p.catch(() => AU.mem.delete(k));
+  if (AU.mem.size > 8) { const [k0, p0] = AU.mem.entries().next().value; AU.mem.delete(k0); p0.then(x => setTimeout(() => { if (!AU.el || AU.el.src !== x) URL.revokeObjectURL(x); }, 60000)).catch(() => { }); }
+  return p;
+}
+function auStop() { AU.n++; if (AU.el) try { AU.el.pause(); } catch (e) { } }
+/** грає запис; не вийшло за 8 с — fail(), і далі читає голос пристрою */
+function auRun(text, rate, onStart, onEnd, fail) {
+  const me = ++AU.n, el = AU.el || (AU.el = new Audio()); let over = false;
+  const no = () => { if (over || me !== AU.n) return; over = true; clearTimeout(tm); try { el.pause(); } catch (e) { } fail(); }, tm = setTimeout(no, 8000);
+  if (!AU.sil) { /* iPhone дозволяє звук лише просто в натисканні: «будимо» плеєр тишею, а справжній запис підставимо за мить */
+    AU.sil = URL.createObjectURL(new Blob([Uint8Array.from(atob('UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA'), c => c.charCodeAt(0))], { type: 'audio/wav' })); el.src = AU.sil; try { const p = el.play(); if (p) p.catch(() => { }); } catch (e) { } }
+  auGet(auKey(text)).then(url => {
+    if (over || me !== AU.n) return; let st = false;
+    el.onplaying = () => { if (me !== AU.n || st) return; st = true; clearTimeout(tm); if (onStart) onStart(); };
+    el.onended = () => { if (me !== AU.n || over) return; over = true; if (onEnd) onEnd(); };
+    el.onerror = no; el.src = url; el.preservesPitch = true; el.playbackRate = el.defaultPlaybackRate = Math.max(0.6, Math.min(1.4, (rate || 0.9) / 0.9));
+    const p = el.play(); if (p) p.catch(no);
+  }).catch(no);
+}
+/** чий голос потрібен репліці: за формами «som bola / rada» та «som bol / rád»; 0 — не видно */
+function auSex(t) {
+  const f = (t.match(/(^|[^\p{L}])(rada|sama|chcela|mala|bola|mohla|\p{L}+la\s+(som|by som)|som\s+(sa |si |ho |ju |ti |vám )?\p{L}+la|študentka|lekárka|predavačka|učiteľka|čašníčka)(?![\p{L}])/giu) || []).length, m = (t.match(/(^|[^\p{L}])(rád|sám|chcel|mal|bol|mohol|\p{L}+[aeiouy]l\s+(som|by som)|som\s+(sa |si |ho |ju |ti |vám )?\p{L}+[aeiouyáéíóúýoô]l|študent|lekár|predavač|učiteľ|čašník)(?![\p{L}])/giu) || []).length;
+  return f > m ? 'f' : m > f ? 'm' : '';
+}
+const AU_F = /(^|[^\p{L}])(Lucia|Jana|Eva|Mária|Anna|Zuzana|Katka|Katarína|Oľga|Olena|Olha|Ivana|Petra|Mirka|Monika|Martina|Simona|Renáta|Natália|Nataša|Soňa|Sofia|Oksana|Iryna|Alena|Lenka|Veronika|Tetiana|Júlia|Hana|Viera|Marta|Maryna|mama|mami|teta|pani|slečna)(?![\p{L}])/u, AU_M = /(^|[^\p{L}])(Martin|Peter|Andrej|Ivan|Oleg|Oleh|Tomáš|Marek|Lukáš|Juraj|Taras|Maxim|Michal|Ján|Jano|Pavol|Adam|Igor|Jozef|Milan|Roman|Štefan|Viktor|Dmytro|Dima|Serhij|Vladimír|Filip|Jakub|Mykola|Bohdan|oco|otec|pán|pane)(?![\p{L}])/u;
+/** текст → репліки з голосами: {h, s: [[0|1, репліка]…], v: [голос 1, голос 2]} */
+function auItem(text) {
+  const t = auNorm(text), h = auHash(t), { p, who } = sayParts(t), W = p.map((x, i) => (who(i) === 2 ? 1 : 0)), two = W.includes(1), odd = parseInt(h.slice(0, 6), 36) % 2;
+  const sex = k => { const own = auSex(p.filter((x, i) => W[i] === k).join(' ')); if (own || !two) return own; /* як до нього звертаються */ const to = p.filter((x, i) => W[i] !== k).map(x => (x.match(/(^|[,!?.]\s*)(\p{Lu}\p{L}+|pán|pani|mami|oci)\s*[!?,.]/gu) || []).join(' ')).join(' '); return AU_F.test(to) ? 'f' : AU_M.test(to) ? 'm' : ''; };
+  let a = sex(0), b = two ? sex(1) : ''; if (!a) a = b ? (b === 'f' ? 'm' : 'f') : odd ? 'f' : 'm'; if (!b) b = a === 'f' ? 'm' : 'f';
+  const F = ['Sulafat', 'Kore', 'Leda'], M = ['Iapetus', 'Achird', 'Charon'], v0 = (a === 'f' ? F : M)[odd], pool = b === 'f' ? F : M, v1 = pool.find(x => x !== v0 && x !== pool[odd]) || pool[2];
+  return { h, s: p.map((x, i) => [W[i], x]), v: [v0, a === b ? v1 : pool[odd]] };
+}
+/** текст запису з «Пробного B1» та завдань тижня: репліки «A:» і «B:» стають діалогом */
+const auLines = ls => { const d = ls.some(x => /^[AB]:\s/.test(x)); return ls.map(x => d ? '– ' + String(x).replace(/^[AB]:\s*/, '') : String(x)).join(' '); };
+/** усе, що варто озвучити, у порядку потреби: поточні уроки курсу, поруч із ними, потім решта; діалоги й тексти раніше за диктанти */
+function auWanted() {
+  const c = courseNum() || 1, les = Object.values(C.lessons).filter(L => L.track === 'g' || L.track === 'v'), out = [], seen = new Set(), put1 = x => { const t = auNorm(x); if (t.length < 4 || t.length > 2400 || !/\p{L}{2}/u.test(t)) return; const it = auItem(t); if (!seen.has(it.h)) { seen.add(it.h); out.push(it); } };
+  const near = les.slice().sort((a, b) => Math.abs(a.num - c - 0.4) - Math.abs(b.num - c - 0.4)), low = les.slice().sort((a, b) => a.num - b.num), ord = []; near.forEach((L, i) => { ord.push(L); if (low[i]) ord.push(low[i]); });
+  const uniq = [...new Set(ord)], dict = L => L.days.forEach(d => (d.tasks || []).forEach(t => { if (t.t === 'dict' && t.sk) put1(t.sk); if (t.audio) put1(t.audio); }));
+  uniq.slice(0, 6).forEach(L => { ((L.text && L.text.paras) || []).forEach(p => put1(p.sk)); dict(L); });
+  uniq.forEach(L => ((L.text && L.text.paras) || []).forEach(p => put1(p.sk)));
+  Object.values(C.exams || {}).forEach(L => { const w = o => { if (Array.isArray(o)) o.forEach(w); else if (o && typeof o === 'object') Object.entries(o).forEach(([k, x]) => { if (k === 'au' && x) put1(auLines([].concat(x))); else w(x); }); }; w(L); });
+  uniq.forEach(dict); return out;
+}
+/** черга для сервера: надсилаємо, лише коли змінилися уроки або минув тиждень курсу */
+async function auQueue(sig, n) {
+  if (Object.keys(C.lessons).filter(k => /^[gv]\d/.test(k)).length < 5) { if ((n || 0) < 4) setTimeout(() => auQueue(sig, (n || 0) + 1).catch(() => { }), 8000); return; } const q = auWanted(), me = q.length + '-' + auHash(q.map(x => x.h + x.v).join()); if (me === sig || !q.length) return;
+  await auCall({ a: 'q', q, sig: me });
+}
 let SAY_T = null, SAY_N = 0;
 /** усе скасовує: і голос, і паузу перед наступною реплікою */
-function sayCancel() { SAY_N++; clearTimeout(SAY_T); SAY_T = null; try { speechSynthesis.cancel(); } catch (e) { } }
-function sayRun(text, rate, onStart, onEnd) {
+function sayCancel() { SAY_N++; clearTimeout(SAY_T); SAY_T = null; auStop(); try { speechSynthesis.cancel(); } catch (e) { } }
+function sayRun(text, rate, onStart, onEnd, dev) {
+  if (!dev && auHas(text)) { const me = ++SAY_N; auRun(text, rate, onStart, onEnd, () => { if (me !== SAY_N) return; if (SK_VOICE) sayRun(text, rate, onStart, onEnd, true); else if (onEnd) onEnd(); }); return; }
   const { p, who } = sayParts(text), me = ++SAY_N; let i = 0;
   const go1 = () => {
     if (me !== SAY_N) return; if (i >= p.length) { if (onEnd) onEnd(); return; }
@@ -931,7 +1023,7 @@ function audFlush() { if (AUD.s >= 3) track('au', { s: Math.round(AUD.s) }); AUD
 let SPK = null;
 function spkDone() { if (SPK && SPK.btn && SPK.btn.isConnected) { SPK.btn.classList.remove('speaking'); SPK.btn.setAttribute('aria-pressed', 'false'); } SPK = null; }
 function sayToggle(text, rate, btn) {
-  if (!SK_VOICE || S.settings.tts === false) return false;
+  if ((!SK_VOICE && !auHas(text)) || S.settings.tts === false) return false;
   const t = String(text).replace(/\(.*?\)/g, '');
   try {
     if (btn && SPK && SPK.btn === btn) { sayCancel(); audStop(); spkDone(); return true; }
@@ -945,7 +1037,7 @@ try { findVoice(); speechSynthesis.onvoiceschanged = () => { const had = !!SK_VO
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopSpeech(); });
 window.addEventListener('pagehide', stopSpeech);
 function speakBtn(text, light) {
-  if (!SK_VOICE || S.settings.tts === false) return null;
+  if ((!SK_VOICE && !auHas(text)) || S.settings.tts === false) return null;
   return h('button', { class: 'iconbtn spk', type: 'button', 'aria-label': 'Озвучити (ще раз — зупинити)', 'aria-pressed': 'false', style: light ? 'color:#fff' : null, onclick: e => sayToggle(text, 0.9, e.currentTarget) }, icon('speak'));
 }
 
@@ -2060,7 +2152,7 @@ RENDER.input = (it, root) => {
 };
 
 /* ---------- нові типи: переклад, складання, диктант, говоріння ---------- */
-function say(text, rate) { if (!SK_VOICE || S.settings.tts === false) return false; try { sayCancel(); audStop(); spkDone(); sayRun(String(text).replace(/\(.*?\)/g, ''), rate, audStart, audStop); return true; } catch (e) { return false; } }
+function say(text, rate) { if ((!SK_VOICE && !auHas(text)) || S.settings.tts === false) return false; try { sayCancel(); audStop(); spkDone(); sayRun(String(text).replace(/\(.*?\)/g, ''), rate, audStart, audStop); return true; } catch (e) { return false; } }
 const canSay = () => !!SK_VOICE && S.settings.tts !== false;
 /** речення порівнюються без розділових знаків і регістру */
 function normS(s) { return String(s || '').normalize('NFC').toLowerCase().replace(/[’']/g, "'").replace(/[.,!?;:„“"”«»()…–—]/g, ' ').replace(/\s-\s/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -2643,6 +2735,31 @@ function whenLabel(at) {
   const t = today(), d = dstr(at);
   return d === t ? 'сьогодні о ' + hm(at) : d === addDays(t, 1) ? 'завтра о ' + hm(at) : fmtWhen(at);
 }
+/* ---------- «5 хвилин після заняття» (4.25): від кінця заняття до кінця наступного дня ---------- */
+const AFT_KEY = 'misc:Після заняття';
+function lastClass() { const now = Date.now(); return classSlots(addDays(today(), -21), today()).filter(x => !x.off && +x.at + 3600000 <= now && dstr(new Date()) <= addDays(dstr(x.at), 1)).sort((a, b) => b.at - a.at)[0] || null; }
+/** 6 слів уроку, одне правило, кілька вправ і фраза вголос. Урок уже пройдено — згадуємо його слова й вправи */
+function afterItems(L) {
+  const speak = L.days.flatMap(d => (d.tasks || []).filter(t => t.t === 'speak')).slice(0, 1).map(t => ({ type: 'speak', L, task: t })), pool = lessonPool(L).filter(x => ['choice', 'input', 'build', 'tr'].includes(x.type)), out = [], words = minWords(L, 6);
+  if (words.length >= 4) {
+    words.forEach(c => out.push({ type: 'learn', L, card: c, peek: true })); out.push({ type: 'match', L, task: { t: 'match', q: 'З\'єднай слово з перекладом', pairs: words.slice(0, 5).map(c => [c.sk, c.uk]) }, min: true });
+    const rd = L.days.filter(d => d.kind === 'new').flatMap(d => (d.tasks || []).filter(t => t.t === 'rule' && !t.opt && !/^(Підготовка|Домашнє завдання)/.test(t.title || '')).map(t => ({ t, d: d.n })))[0];
+    if (rd) out.push({ type: 'rule', L, task: rd.t }); const near = pool.filter(x => rd && x.mkey.startsWith(L.id + ':' + rd.d + ':')), ord = ['choice', 'input', 'build', 'tr'];
+    out.push(...ord.map(t => sample(near.filter(x => x.type === t), 1)[0] || sample(pool.filter(x => x.type === t), 1)[0]).filter(Boolean).map(x => Object.assign({}, x, { min: true })));
+  } else {
+    out.push(...sample((L.cards || []).filter(c => c.core !== false && S.cards[L.id + ':' + c.id]), 6).map(c => ({ type: 'flash', L, card: c, key: L.id + ':' + c.id, dir: 'uk' })), ...sample(pool, 5));
+  }
+  return out.concat(speak);
+}
+function afterCard() {
+  if (!onCourse() || nbOn()) return null; const c = lastClass(); if (!c || (S.news && S.news.aft === c.key)) return null; const L = classLesson(c.tr); if (!L) return null;
+  const sv = savedSession(AFT_KEY), its = afterItems(L), same = dstr(c.at) === today();
+  const start = () => { if (sv && resumeSession(sv)) return; track('aft', { id: L.id }); startSession({ title: 'Нове закріплено', label: 'Після заняття', parts: [{ items: its }], onEnd: () => { S.news = Object.assign({}, S.news, { aft: c.key }); save(); } }); };
+  return h('div', { class: 'card mincard' }, h('div', { class: 'spread', style: 'align-items:flex-start' }, h('div', { class: 'col', style: 'gap:2px' }, h('span', { class: 'kicker' + (c.tr === 'v' ? ' v' : '') }, (same ? 'Після заняття' : 'Після вчорашнього') + ' · ' + TR_NAME[c.tr].toLowerCase()), h('h3', null, '5 хвилин, поки не забулося')), h('button', { class: 'link small', type: 'button', onclick: () => { S.news = Object.assign({}, S.news, { aft: c.key }); save(); render(); } }, 'сховати')),
+    h('p', { class: 'small muted' }, 'Слова, правило й кілька вправ з уроку ' + L.num + ' «', h('span', { lang: 'sk' }, L.title), '».'),
+    h('button', { class: 'btn blue wide', type: 'button', onclick: start }, '~' + estMin(its) + ' хв · ' + (sv ? 'Продовжити' : 'Почати')),
+    h('div', { class: 'row wrap', style: 'gap:14px' }, h('button', { class: 'link small', type: 'button', onclick: () => myCardDialog() }, '+ Слово із заняття'), c.tr === 'v' && canEdit() ? h('a', { class: 'small b', href: '#add' }, 'Додати новий урок лексики') : null));
+}
 const moveBtn = () => canEdit() ? h('button', { class: 'link small', onclick: () => moveDialog() }, 'перенести') : null;
 function classCard() {
   const c = nextClass(); if (!c) return null;
@@ -2828,6 +2945,7 @@ VIEWS.today = main => {
         sessionCard(), paceCard(),
         nb ? h('p', { class: 'small muted nbhint' }, 'Це твій перший тиждень: тут лише головне. Решта розділів з\'явиться з 3-го дня занять. ', h('button', { class: 'link small', type: 'button', onclick: nbShowAll }, 'Показати все зараз')) : null,
         nb || !doneToday ? null : cardsLeftCard(true, []),
+        onCourse() ? afterCard() : null,
         onCourse() ? classCard() : null,
         nb ? null : weekCard(),
         nb ? null : rvTodayCard(),
@@ -2860,10 +2978,25 @@ VIEWS.lessons = main => {
       h('span', { class: 'b' }, 'Урок ' + n), h('span', { class: 'small muted' }, L ? L.title : (topic || 'ще не додано')),
       L ? h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.round(100 * p / 7) + '%' })) : h('span', { class: 'tiny' }, 'ще не додано'));
   };
+  /* «Зараз»: урок, на якому ти, і урок курсу. Пройдені й далекі згорнуті, щоб не гортати */
+  const mine = {}, now = [];
+  ['g', 'v'].forEach(tr => { const nd = nextDay(tr), a = nd && nd.L, b = onCourse() ? classLesson(tr) : null; mine[tr] = new Set([a, b].filter(Boolean).map(L => L.num)); if (a) now.push([a, a === b ? 'ти тут, курс теж' : 'ти тут']); if (b && b !== a) now.push([b, a ? 'курс тут' : 'урок курсу']); });
+  const nowRow = ([L, lab]) => h('button', { class: 'nowles' + (/^ти/.test(lab) ? '' : ' crs'), type: 'button', onclick: () => go('lesson-' + L.id) },
+    h('span', { class: 'col grow', style: 'gap:2px;min-width:0' }, h('span', { class: 'kicker' + (L.track === 'v' ? ' v' : '') }, TR_NAME[L.track] + ' · урок ' + L.num), h('span', { class: 'b', lang: 'sk' }, L.title), h('span', { class: 'tiny muted' }, lab + ' · пройдено днів: ' + lessonProgress(L) + ' з ' + L.days.length)), icon('back'));
+  const sect = (tr, nums, topics) => {
+    const rest = nums.filter(n => !mine[tr].has(n)), L = n => C.lessons[lid(tr, n)], full = n => L(n) && lessonProgress(L(n)) >= L(n).days.length;
+    const top = Math.max(0, ...mine[tr]), late = rest.filter(n => n > top && !full(n)), done = rest.filter(full), grid = a => h('div', { class: 'tiles les' }, a.map(n => tile(tr, n, topics[n])));
+    /* видно пропущені уроки й два наступні, решта згорнута */
+    const open = rest.filter(n => n < top && !full(n)).concat(late.slice(0, 2)), next = late.slice(2);
+    return [h('h2', null, TR_NAME[tr]), open.length ? grid(open) : null,
+      done.length ? foldBox('les-done-' + tr, 'Пройдені', done.length + ' ' + plural(done.length, 'урок', 'уроки', 'уроків'), grid(done)) : null,
+      next.length ? foldBox('les-next-' + tr, 'Попереду', next.length + ' ' + plural(next.length, 'урок', 'уроки', 'уроків'), grid(next)) : null];
+  };
   main.append(h('div', { class: 'stack' }, h('h1', null, 'Уроки'),
-    h('p', { class: 'muted' }, 'Дві доріжки. Можна відкрити будь-який урок і день, навіть якщо попередні не пройдені.'),
-    h('h2', null, 'Граматика'), h('div', { class: 'tiles les' }, Array.from({ length: 35 }, (_, i) => tile('g', i + 1, G_TOPICS[i + 1]))),
-    h('h2', null, 'Лексика'), h('div', { class: 'tiles les' }, [...new Set(V_NUMS.concat(Object.values(C.lessons).filter(L => L.track === 'v').map(L => L.num)))].sort((x, y) => x - y).map(n => tile('v', n, V_TOPICS[n])))));
+    now.length ? h('div', { class: 'nowlist' }, now.map(nowRow)) : null,
+    h('p', { class: 'muted small' }, 'Можна відкрити будь-який урок і день, навіть якщо попередні не пройдені.'),
+    ...sect('g', Array.from({ length: 35 }, (_, i) => i + 1), G_TOPICS),
+    ...sect('v', [...new Set(V_NUMS.concat(Object.values(C.lessons).filter(L => L.track === 'v').map(L => L.num)))].sort((x, y) => x - y), V_TOPICS)));
 };
 
 VIEWS.lesson = (main, id) => {
@@ -2878,7 +3011,7 @@ VIEWS.lesson = (main, id) => {
     h('div', { class: 'card' }, dayPath(L)),
     h('div', { class: 'card' }, h('h3', null, 'Дні уроку'), h('div', { class: 'list' }, L.days.map(d => h('div', { class: 'dayrow' },
       h('div', { class: 'col grow', style: 'gap:0' }, h('span', { class: 'b' }, 'День ' + d.n + ' · ' + d.title), h('span', { class: 'small muted' }, isDone(L, d) ? 'пройдено ' + fmtDate(S.done[dayKey(L, d)]) : d.kind === 'review' ? 'повторення: ' + Math.round((1 - oldShare()) * 100) + '% цей урок, ' + Math.round(oldShare() * 100) + '% минулі' : 'новий матеріал')),
-      h('button', { class: 'btn small ' + (isDone(L, d) ? 'ghost' : ''), onclick: () => startDay(L, d) }, isDone(L, d) ? 'Ще раз' : 'Почати'))))),
+      h('button', { class: 'btn small ' + (d === L.days.find(x => !isDone(L, x)) ? '' : 'ghost'), onclick: () => startDay(L, d) }, isDone(L, d) ? 'Ще раз' : 'Почати'))))),
     (L.cheats || []).length ? h('div', { class: 'card' }, h('h3', null, 'Шпаргалки'), h('div', { class: 'row wrap' }, L.cheats.map(c => h('a', { class: 'chip', href: '#cheat-' + L.id + '-' + c.id }, c.title)))) : null,
     L.text ? h('a', { class: 'card', href: '#read-' + L.id, style: 'text-decoration:none;color:inherit' }, h('div', { class: 'spread' }, h('span', { class: 'b' }, 'Текст: ', h('span', { lang: 'sk' }, L.text.title)), icon('book'))) : null,
     writeCard(L),
@@ -2969,6 +3102,14 @@ function resetLesson(L) {
   Object.keys(S.mistakes).forEach(k => { const m = S.mistakes[k]; if (m && m.lid === L.id) delete S.mistakes[k]; });
   savedList().forEach(x => { if (x.resumeKey !== 'today' && (x.items || []).some(it => it.L === L.id)) dropSession(x.resumeKey); });
 }
+/** згорнутий список слів: самі рядки створюються лише коли його відкрили (на телефоні сторінка була на сотню екранів). Відкриті списки пам'ятаємо до закриття застосунку */
+const WF_OPEN = new Set();
+function wordFold(id, title, sub, body) {
+  const box = h('div', { class: 'hbody' }), d = h('details', { class: 'hsec wfold', id: 'wf-' + id, open: WF_OPEN.has(id) ? true : null }, h('summary', null, h('span', { class: 'col', style: 'gap:0;min-width:0' }, h('span', null, title), h('span', { class: 'tiny muted' }, sub)), icon('back')), box);
+  const fill = () => { if (d.open && !box.firstChild) box.append(body()); }; fill();
+  d.addEventListener('toggle', () => { if (!d.isConnected) return; WF_OPEN[d.open ? 'add' : 'delete'](id); fill(); });
+  return d;
+}
 VIEWS.cards = main => {
   const due = dueCards();
   const mine = Object.keys(S.cards).map(cardFromKey).filter(Boolean);
@@ -2994,25 +3135,30 @@ VIEWS.cards = main => {
         h('div', { class: 'row wrap', style: 'gap:6px' }, hard.slice(0, 3).map(x => h('span', { class: 'chip', lang: 'sk' }, x.c.sk)), hard.length > 3 ? h('span', { class: 'chip' }, '+' + (hard.length - 3)) : null),
         h('button', { class: 'btn ghost', onclick: () => startSession({ title: 'Важкі слова повторено', label: 'Важкі слова', parts: [{ items: flashItems(shuffle(hard).slice(0, 20)).map(x => Object.assign(x, { practice: !cardIsDue(S.cards[x.key]) })) }] }) }, 'Тренувати'));
     })(),
-    h('div', { class: 'card' }, h('div', { class: 'spread wrap', style: 'gap:10px' }, h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('h3', null, 'Своє слово'), h('span', { class: 'small muted' }, 'Почув на занятті чи в місті — додай одразу, без сесії.')), h('button', { class: 'btn', onclick: () => myCardDialog() }, h('span', { class: 'row', style: 'gap:6px' }, icon('plus'), 'Додати слово')))),
-    h('div', { class: 'card', style: 'gap:10px' }, h('span', { class: 'lbl' }, 'Коли слово повернеться'),
+    h('div', { class: 'card' }, h('div', { class: 'spread wrap', style: 'gap:10px' }, h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('h3', null, 'Своє слово'), h('span', { class: 'small muted' }, 'Почув на занятті чи в місті — додай одразу, без сесії.')), h('button', { class: 'btn ghost small nw', onclick: () => myCardDialog() }, h('span', { class: 'row', style: 'gap:6px' }, icon('plus'), 'Додати слово')))),
+    foldBox('cards-opt', 'Як повторюються картки', 'шкала повторень, додаткові слова, нагадування',
+    h('div', { class: 'col', style: 'gap:10px' }, h('span', { class: 'lbl' }, 'Коли слово повернеться'),
       h('div', { class: 'tline' }, ['сьогодні', 'завтра', '3 дні', 'тиждень', '2 тижні', 'місяць'].map(t => h('span', null, h('i'), t))),
       h('span', { class: 'tiny muted' }, 'Нове слово спершу двічі за сесію, потім завтра. «Легко» — далі за шкалою, «Важко» — повернеться скоро, «Забув» — назад на 2 кроки, а не з нуля.')),
-    h('div', { class: 'card', style: 'flex-direction:row;align-items:center;gap:12px' },
+    h('div', { class: 'row', style: 'gap:12px' },
       h('div', { class: 'col grow', style: 'gap:2px' }, h('b', null, 'Додаткові слова'), h('span', { class: 'tiny muted' }, 'Рідкісні й книжні слова з уроків' + (nExtra ? ' (у тебе ' + nExtra + ')' : '') + '. Вони є в завданнях, але в повтори йдуть, лише якщо ввімкнути. Однакові слова з різних уроків повторюються як одне.')),
       h('button', { class: 'switch' + (extraOn() ? ' on' : ''), role: 'switch', 'aria-checked': extraOn() ? 'true' : 'false', 'aria-label': 'Додаткові слова в повторах', onclick: () => { S.settings = Object.assign({}, S.settings, { extra: !extraOn() }); save(); if (typeof ntSync === 'function') ntSync(); track('xw', { on: extraOn() ? 1 : 0 }); render(); toast(extraOn() ? 'Додаткові слова повторюються разом з основними' : 'Додаткові слова більше не йдуть у повтори'); } })),
-    CLOUD ? h('div', { class: 'card', style: 'flex-direction:row;align-items:center;gap:12px' },
+    CLOUD ? h('div', { class: 'row', style: 'gap:12px' },
       h('div', { class: 'col grow', style: 'gap:2px' }, h('b', null, 'Нагадати ввечері'), h('span', { class: 'tiny muted' }, !Object.keys(NT.devices || {}).length ? 'Спершу увімкни сповіщення: «Налаштування» → «Сповіщення».' : !NT.on ? 'Усі сповіщення зараз вимкнено в «Налаштуваннях».' : 'О ' + NT.cardsAt + ', якщо слова на сьогодні ще не повторені. Час — у «Налаштуваннях».')),
-      h('button', { class: 'switch' + (NT.cards ? ' on' : ''), role: 'switch', 'aria-checked': NT.cards ? 'true' : 'false', 'aria-label': 'Нагадати ввечері про картки', onclick: () => { ntSet({ cards: !NT.cards }); render(); toast(NT.cards ? 'Нагадаю о ' + NT.cardsAt + ', якщо будуть слова' : 'Вечірнє нагадування про картки вимкнено'); } })) : null,
+      h('button', { class: 'switch' + (NT.cards ? ' on' : ''), role: 'switch', 'aria-checked': NT.cards ? 'true' : 'false', 'aria-label': 'Нагадати ввечері про картки', onclick: () => { ntSet({ cards: !NT.cards }); render(); toast(NT.cards ? 'Нагадаю о ' + NT.cardsAt + ', якщо будуть слова' : 'Вечірнє нагадування про картки вимкнено'); } })) : null),
     h('p', { class: 'muted small' }, 'Вивчено слів: ' + total + '. Нові слова додаються в днях уроків, а свої — кнопкою вище, у «Фразах» або натисканням на слово в завданні чи тексті → «+ в картки».'),
     (() => { const ML = myLesson(); if (!ML.cards.length) return null;
-      return h('div', { class: 'card' }, h('div', { class: 'spread' }, h('h3', null, 'Мої слова (' + ML.cards.length + ')'), h('button', { class: 'btn ghost small', onclick: () => startSession({ title: 'Мої слова повторено', label: 'Мої слова', parts: [{ items: flashItems(shuffle(ML.cards.map(c => ({ L: ML, c, key: 'my:' + c.id }))).sort((x, y) => ((S.cards[x.key] || {}).b || 0) - ((S.cards[y.key] || {}).b || 0)).slice(0, 25)) }] }) }, ML.cards.length > 25 ? 'Пройти 25 найслабших' : 'Пройти всі')),
+      return wordFold('my', 'Мої слова', ML.cards.length + ' ' + plural(ML.cards.length, 'слово', 'слова', 'слів'), () => h('div', { class: 'col', style: 'gap:10px' }, h('div', null, h('button', { class: 'btn ghost small', onclick: () => startSession({ title: 'Мої слова повторено', label: 'Мої слова', parts: [{ items: flashItems(shuffle(ML.cards.map(c => ({ L: ML, c, key: 'my:' + c.id }))).sort((x, y) => ((S.cards[x.key] || {}).b || 0) - ((S.cards[y.key] || {}).b || 0)).slice(0, 25)) }] }) }, ML.cards.length > 25 ? 'Пройти 25 найслабших' : 'Пройти всі')),
         h('div', { class: 'list' }, ML.cards.slice().reverse().map(c => { const st = S.cards['my:' + c.id]; return h('div', { class: 'li' }, h('span', { class: 'b grow', lang: 'sk' }, c.sk), h('span', { class: 'muted small grow' }, c.uk), h('span', { class: 'tiny muted' }, st ? lvlLabel(st) : 'нове'),
           h('button', { class: 'iconbtn', 'aria-label': 'Виправити ' + c.sk, title: 'Виправити', onclick: () => myCardDialog(S.mycards[c.id], c.id) }, icon('pen')),
-          h('button', { class: 'iconbtn', 'aria-label': 'Видалити ' + c.sk, onclick: () => dialog('Видалити «' + c.sk + '»?', h('p', null, 'Картка зникне з «Моїх слів» і повторень.'), [['Скасувати', () => { }, 'ghost'], ['Видалити', () => { S.mycards[c.id] = { gone: true, ts: Date.now() }; delete S.cards['my:' + c.id]; save(); render(); }, 'orange']]) }, icon('x'))); }))); })(),
-    Object.values(C.lessons).sort((a, b) => a.track.localeCompare(b.track) || a.num - b.num).map(L => h('div', { class: 'card' },
-      h('div', { class: 'spread' }, h('h3', null, (L.track === 'g' ? 'Граматика' : 'Лексика') + ' · урок ' + L.num), h('button', { class: 'btn ghost small', onclick: () => startSession({ title: 'Картки уроку ' + L.num, parts: [{ items: flashItems(shuffle(L.cards.map(c => ({ L, c, key: L.id + ':' + c.id }))).sort((x, y) => ((S.cards[x.key] || {}).b || 0) - ((S.cards[y.key] || {}).b || 0)).slice(0, 25)) }] }) }, L.cards.length > 25 ? 'Пройти 25 найслабших' : 'Пройти всі')),
-      h('div', { class: 'list' }, L.cards.map(c => { const s = S.cards[L.id + ':' + c.id]; return h('div', { class: 'li' }, h('span', { class: 'b grow', lang: 'sk' }, c.sk), h('span', { class: 'muted small grow' }, c.uk), h('span', { class: 'tiny muted' }, (isExtra(c) ? 'додаткове · ' : '') + (s ? lvlLabel(s) : 'нове'))); }))))));
+          h('button', { class: 'iconbtn', 'aria-label': 'Видалити ' + c.sk, onclick: () => dialog('Видалити «' + c.sk + '»?', h('p', null, 'Картка зникне з «Моїх слів» і повторень.'), [['Скасувати', () => { }, 'ghost'], ['Видалити', () => { S.mycards[c.id] = { gone: true, ts: Date.now() }; delete S.cards['my:' + c.id]; save(); render(); }, 'orange']]) }, icon('x'))); })))); })(),
+    ['g', 'v'].map(tr => { const Ls = lessonsOf(tr), got = L => L.cards.some(c => S.cards[L.id + ':' + c.id]), A = Ls.filter(got).reverse(), B = Ls.filter(L => !got(L)); if (!Ls.length) return null;
+      const row = L => { const n = L.cards.length, k = L.cards.filter(c => S.cards[L.id + ':' + c.id]).length;
+        return wordFold(L.id, 'Урок ' + L.num + ' · ' + L.title, !k ? n + ' ' + plural(n, 'слово', 'слова', 'слів') + ', ще не вчились' : k < n ? 'у повторах ' + k + ' з ' + n : n + ' ' + plural(n, 'слово', 'слова', 'слів') + ' у повторах', () => h('div', { class: 'col', style: 'gap:10px' },
+          h('div', null, h('button', { class: 'btn ghost small', onclick: () => startSession({ title: 'Картки уроку ' + L.num, parts: [{ items: flashItems(shuffle(L.cards.map(c => ({ L, c, key: L.id + ':' + c.id }))).sort((x, y) => ((S.cards[x.key] || {}).b || 0) - ((S.cards[y.key] || {}).b || 0)).slice(0, 25)) }] }) }, n > 25 ? 'Пройти 25 найслабших' : 'Пройти всі')),
+          h('div', { class: 'list' }, L.cards.map(c => { const s = S.cards[L.id + ':' + c.id]; return h('div', { class: 'li' }, h('span', { class: 'b grow', lang: 'sk' }, c.sk), h('span', { class: 'muted small grow' }, c.uk), h('span', { class: 'tiny muted' }, (isExtra(c) ? 'додаткове · ' : '') + (s ? lvlLabel(s) : 'нове'))); })))); };
+      return h('div', { class: 'col', style: 'gap:8px' }, h('h2', { style: 'margin-top:8px' }, 'Слова уроків: ' + TR_NAME[tr].toLowerCase()), A.map(row),
+        B.length ? wordFold('next-' + tr, 'Ще не вчились', B.length + ' ' + plural(B.length, 'урок', 'уроки', 'уроків'), () => h('div', { class: 'col', style: 'gap:8px' }, B.map(row))) : null); })));
 };
 
 VIEWS.cheats = main => {
@@ -3259,6 +3405,67 @@ function mistakeRun(filter, title, dia) {
   };
   run(first);
 }
+/* ---------- «Розбір помилок» (4.23): ШІ шукає, що спільного в останніх помилках, пояснює й дає нові вправи на це ----------
+   S.mrz = { at, n: скільки помилок узяли, c: [{ t, why, rule: [[укр, сл]…], ks: [ключі помилок], ex: [вправи], res: { ok, n, d } }] } */
+const MRZ_MIN = 5, MRZ_NEW = 4, MRZ_DAYS = 45;
+const mrzRight = m => { const t = m.task || {}; return String(m.e || (Array.isArray(t.a) ? t.a[0] : t.o && t.o[t.a]) || t.sk || ''); };
+/** помилки, які варто розібрати: недавні, з відповіддю учня; пари не беремо */
+function mrzPool() {
+  const from = addDays(today(), -MRZ_DAYS);
+  return Object.entries(S.mistakes).filter(([k, m]) => m && m.task && m.u && m.task.t !== 'match' && (m.last || '') >= from && mrzRight(m)).sort((a, b) => (b[1].last || '').localeCompare(a[1].last || '') || (b[1].n || 0) - (a[1].n || 0));
+}
+const mrzNew = () => { const z = S.mrz; const P = mrzPool(); return z ? P.filter(([k, m]) => m.last > dstr(new Date(z.at)) && !(z.seen || []).includes(k)).length : P.length; };
+const SK_OK = /^[A-Za-z0-9ÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽáäčďéíĺľňóôŕšťúýž .,!?;:'"„“”()\/–—%€+…_-]+$/;
+/** відповідь ШІ → лише те, що пройшло перевірку. Вправи з подвійним пропуском, кирилицею чи однаковими варіантами відкидаємо */
+function mrzClean(out, P) {
+  const S1 = (x, n) => typeof x === 'string' && x.trim() && x.length <= n ? x.trim() : '', sk = (x, n) => { x = S1(x, n); return x && SK_OK.test(x) ? x : ''; }, gap = x => (x.match(/_{2,}/g) || []).length === 1;
+  const ex = e => {
+    if (!e || typeof e !== 'object') return null; const why = S1(e.why, 300), uk = S1(e.uk, 200);
+    if (e.k === 'choice') { const q = sk(e.sk, 200), o = (Array.isArray(e.o) ? e.o : []).map(x => sk(x, 60)); if (!q || !gap(q) || o.length < 3 || o.length > 4 || o.some(x => !x) || new Set(o.map(x => x.toLowerCase())).size !== o.length) return null; return { t: 'choice', q: 'Що пасує?', sk: q.replace(/_{2,}/, '___'), uk, o, a: 0, why }; }
+    if (e.k === 'gap') { const q = sk(e.sk, 200), a = (Array.isArray(e.a) ? e.a : [e.a]).map(x => sk(x, 60)).filter(Boolean).slice(0, 6), hint = sk(e.hint, 60); if (!q || !gap(q) || !a.length) return null; return Object.assign({ t: 'input', q: 'Постав слово у правильну форму', sk: q.replace(/_{2,}/, '___'), a, uk, why }, hint ? { hint } : {}); }
+    if (e.k === 'tr') { const a = (Array.isArray(e.a) ? e.a : [e.a]).map(x => sk(x, 200)).filter(x => x && !/_/.test(x)).slice(0, 8); if (!uk || !/[а-яіїє]/i.test(uk) || !a.length) return null; return { t: 'tr', uk, a, why }; }
+    return null;
+  };
+  return ((out && Array.isArray(out.c)) ? out.c : []).slice(0, 3).map(c => {
+    if (!c || typeof c !== 'object') return null;
+    const t = S1(c.t, 90), why = S1(c.why, 700), rule = (Array.isArray(c.rule) ? c.rule : []).filter(x => Array.isArray(x) && S1(x[0], 160) && S1(x[1], 160)).slice(0, 6).map(x => [x[0].trim(), x[1].trim()]), E = (Array.isArray(c.ex) ? c.ex : []).map(ex).filter(Boolean).slice(0, 8);
+    const ks = [...new Set((Array.isArray(c.n) ? c.n : []).map(n => P[+n - 1]).filter(Boolean).map(x => x[0]))]; if (!t || !why || E.length < 3 || !ks.length) return null;
+    return { t, why, rule, ks, was: ks.slice(0, 4).map(k => { const m = P.find(x => x[0] === k)[1]; return [String(m.u).slice(0, 90), mrzRight(m).slice(0, 90)]; }), ex: E };
+  }).filter(Boolean);
+}
+/** рівень для ШІ: за номером уроку, до якого людина дійшла */
+const mrzLevel = () => { const n = Math.max(0, ...Object.keys(S.done).map(k => +(/^g(\d\d):/.exec(k) || [0, 0])[1])); return n > 24 ? 'B1' : n > 8 ? 'A2' : 'A1'; };
+async function mrzMake() {
+  const P = mrzPool().slice(0, 36), items = P.map(([k, m]) => { const t = m.task, L = C.lessons[m.lid]; return { k: (L ? (L.track === 'g' ? 'граматика ' : 'лексика ') + L.num + ', ' + L.title : t.kick || '') + (m.st === 'almost' ? ' (лише діакритика)' : ''), q: [t.t === 'tr' ? t.uk : t.sk || t.uk, t.hint ? '(' + t.hint + ')' : ''].filter(Boolean).join(' '), r: mrzRight(m), u: m.u }; });
+  const j = await aiCall('mk-find', { lv: mrzLevel(), items }), c = mrzClean(j.out, P);
+  if (!c.length) throw Object.assign(new Error('Цього разу ШІ не знайшов спільної причини. Спробуй ще раз, коли назбирається більше помилок.'), { code: 'none' });
+  S.mrz = { at: Date.now(), n: P.length, seen: P.map(x => x[0]), c }; save(); track('mrz', { n: P.length, c: c.length });
+}
+/** вправи на одну причину: нові завдання, а наприкінці — ті самі старі помилки */
+function mrzRun(i) {
+  const z = S.mrz, c = z && z.c[i]; if (!c) return;
+  const old = c.ks.map(k => [k, S.mistakes[k]]).filter(([k, m]) => m && m.task && mOpen(m)).slice(0, 4).map(([k, m]) => ({ type: m.task.t, L: C.lessons[m.lid] || null, task: m.task, mkey: k, fromMistakes: true }));
+  const items = c.ex.map(t => ({ type: t.t, L: null, mkey: null, task: Object.assign({ kick: 'Розбір помилок' }, t, t.o ? { o: t.o.slice() } : {}) })).concat(old);
+  startSession({ title: c.t, label: 'Розбір помилок', parts: [{ items }], onEnd: () => { const s = PL.stats, n = s.ok + s.bad + s.almost, zz = S.mrz; if (!zz || zz.at !== z.at || !zz.c[i] || !n) return; zz.c[i].res = { ok: s.ok + s.almost, n, d: today() }; save(); } });
+}
+const MRZ_OPEN = {}; let MRZ_BUSY = false;
+function mrzCard() {
+  if (!aiOn()) return null; const z = S.mrz, P = mrzPool(), fresh = mrzNew(); if (!z && P.length < MRZ_MIN) return null;
+  const btn = (txt, cls) => h('button', { class: cls, type: 'button', disabled: MRZ_BUSY, onclick: async e => {
+    const b = e.currentTarget, was = b.textContent; MRZ_BUSY = true; b.disabled = true; b.textContent = 'Шукаю спільне, до хвилини…';
+    try { await mrzMake(); MRZ_BUSY = false; Object.keys(MRZ_OPEN).forEach(k => delete MRZ_OPEN[k]); MRZ_OPEN[0] = 1; if (ROUTE.split('-')[0] === 'mistakes' && $('#player').hidden) render(); else toast('Розбір помилок готовий: «Помилки»'); }
+    catch (er) { MRZ_BUSY = false; b.disabled = false; b.textContent = was; toast(er.message || 'Не вдалося. Спробуй ще раз.'); } } }, MRZ_BUSY ? 'Шукаю спільне, до хвилини…' : txt);
+  if (!z) return h('div', { class: 'card raised mrz' }, h('span', { class: 'kicker' }, 'Розбір помилок'), h('h3', null, 'Що спільного у твоїх помилках?'), h('p', { class: 'small muted' }, 'ШІ подивиться на останні ' + Math.min(36, P.length) + ', знайде, яке правило ти плутаєш, коротко пояснить і дасть вправи саме на нього.'), btn('Розібрати', 'btn'));
+  const one = (c, i) => {
+    const open = !!MRZ_OPEN[i], left = c.ks.filter(k => S.mistakes[k] && mOpen(S.mistakes[k])).length;
+    return h('div', { class: 'mrz-c' + (open ? ' open' : '') }, h('button', { class: 'mrz-h', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => { MRZ_OPEN[i] = open ? 0 : 1; render(); } }, h('span', { class: 'mrz-n' + (c.res && c.res.ok / c.res.n >= 0.8 ? ' ok' : '') }, c.res && c.res.ok / c.res.n >= 0.8 ? icon('check') : String(i + 1)), h('span', { class: 'col grow', style: 'gap:1px;min-width:0' }, h('b', null, c.t), h('span', { class: 'tiny muted' }, c.ks.length + ' ' + plural(c.ks.length, 'помилка', 'помилки', 'помилок') + (c.res ? ' · вправи: ' + c.res.ok + ' з ' + c.res.n : ''))), h('span', { class: 'chev' + (open ? ' up' : '') }, '›')),
+      open ? h('div', { class: 'col', style: 'gap:12px' }, h('p', null, rich(c.why)), c.rule.length ? renderBlocks([{ t: 'table', rows: c.rule }]) : null,
+        h('div', { class: 'col', style: 'gap:4px' }, h('span', { class: 'tiny muted b' }, 'Як було в тебе'), c.was.map(([u, x]) => h('p', { class: 'small', lang: 'sk' }, h('s', { class: 'muted' }, u), ' → ', h('b', null, x)))),
+        h('button', { class: 'btn' + (c.res ? ' ghost' : ''), type: 'button', onclick: () => mrzRun(i) }, (c.res ? 'Ще раз' : 'Вправи') + ' · ' + (c.ex.length + Math.min(4, left)))) : null);
+  };
+  const again = fresh >= MRZ_NEW || (P.length >= MRZ_MIN && z.at < Date.now() - 7 * 86400000 && fresh > 0);
+  return h('div', { class: 'card raised mrz' }, h('div', { class: 'spread', style: 'gap:10px' }, h('span', { class: 'kicker' }, 'Розбір помилок'), h('span', { class: 'tiny muted' }, fmtDate(dstr(new Date(z.at))))), z.c.map(one), again ? btn('Новий розбір · ' + fresh + ' ' + plural(fresh, 'нова помилка', 'нові помилки', 'нових помилок'), 'btn ghost small') : null);
+}
 function mistakeRow(k, m) {
   const t = m.task || {}, cat = mCat(m);
   const label = (cat === 'dia' && m.e) ? (() => { const d = diaTargets(m); return d.t.length ? h('span', { class: 'b', lang: 'sk' }, d.t.map((w, i) => [i ? ', ' : '', diaMark(w, (skWords(m.u).find(x => SK_STRIP(x).toLowerCase() === SK_STRIP(w).toLowerCase())) || '')])) : h('span', { class: 'b', lang: 'sk' }, m.e); })()
@@ -3285,6 +3492,7 @@ VIEWS.mistakes = main => {
   const due = pend.filter(([k, m]) => m.fx < today());
   main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Помилки'),
     h('p', { class: 'muted' }, open.length ? 'Завдання зникає, коли відповіси правильно двічі в різні дні: тут, у днях повторення чи будь-де ще.' : 'Невиправлених помилок немає.'),
+    mrzCard(),
     open.length ? h('button', { class: 'btn wide', onclick: () => mistakeRun(null, 'Помилки пройдено') }, 'Пройти все · ' + (open.length > 15 ? '15 із ' + open.length : open.length)) : null,
     open.length > 15 ? h('p', { class: 'tiny muted', style: 'margin-top:-8px;text-align:center' }, 'Після цих 15 запропоную наступні') : null,
     M_CATS.map(sec),
@@ -3793,9 +4001,9 @@ function eslovakCard(L) {
   if (!links.length && !isAdmin()) return null;
   const t = h('input', { class: 'txt', placeholder: 'Назва блоку, напр. Blok 4 – E2, E3', 'aria-label': 'Назва блоку' });
   const u = h('input', { class: 'txt', placeholder: 'https://…', 'aria-label': 'Посилання' });
-  return h('div', { class: 'card' }, h('h3', null, 'e-slovak'),
-    links.length ? h('div', { class: 'list' }, links.map(x => h('div', { class: 'li' }, h('a', { href: x.url, target: '_blank', rel: 'noopener', class: 'grow b' }, x.title || x.url)))) : h('p', { class: 'small muted' }, 'Посилань на блоки e-slovak до цього уроку поки немає.'),
-    isAdmin() ? h('details', null, h('summary', { class: 'b small', style: 'cursor:pointer;padding:8px 0' }, 'Додати посилання'), h('div', { class: 'col' }, t, u, h('button', { class: 'btn small', onclick: () => {
+  return h('div', { class: links.length ? 'card' : '' }, links.length ? h('h3', null, 'e-slovak') : null,
+    links.length ? h('div', { class: 'list' }, links.map(x => h('div', { class: 'li' }, h('a', { href: x.url, target: '_blank', rel: 'noopener', class: 'grow b' }, x.title || x.url)))) : null,
+    isAdmin() ? h('details', null, h('summary', { class: 'b small', style: 'cursor:pointer;padding:8px 0' }, links.length ? 'Додати посилання' : 'Додати посилання на e-slovak'), h('div', { class: 'col' }, t, u, h('button', { class: 'btn small', onclick: () => {
       const url = u.value.trim(); if (!/^https:\/\//.test(url)) { toast('Посилання має починатися з https://'); return; }
       S.links = S.links || {}; (S.links[L.id] = S.links[L.id] || []).push({ title: t.value.trim() || url, url }); save(); render();
     } }, 'Додати'))) : null);
@@ -3899,10 +4107,86 @@ VIEWS.train = main => {
     h('p', { class: 'muted', style: 'margin-top:-6px' }, 'Усе, що понад «Сесію на сьогодні».'),
     h('div', { class: 'thub' }, TRAIN.filter(t => ['mistakes', 'review'].includes(t[0])).map(([r, label, ic]) => h('a', { class: 'ttile' + (hot(r) ? ' hot' : ''), href: '#' + r },
       h('span', { class: 'ico ' + (hot(r) ? 'o' : 'g'), html: I[ic] }), h('b', null, label), h('span', { class: 'tiny muted' }, sub(r))))),
+    CLOUD && aiOn() ? h('a', { class: 'gbig', href: '#hw' }, h('div', { class: 'hd' }, h('span', { class: 'ico g', html: I.pen }), h('b', null, 'Домашка'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›')), h('div', { class: 'inc' }, ['Скрін вправи', 'Підказки по кроках', 'Історія'].map(x => h('span', null, x)))) : null,
     trainGroups().map(([r, label, ic, inc]) => h('a', { class: 'gbig', href: '#' + r },
       h('div', { class: 'hd' }, h('span', { class: 'ico g', html: I[ic] }), h('b', null, label), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›')),
       h('div', { class: 'inc' }, inc.map(x => h('span', null, x)))))));
 };
+
+/* ---------- «Домашка» (4.24): скрін вправи → підказки крок за кроком. Переписки зберігає сервер, кожен бачить лише свої ---------- */
+const HWS = { list: null, d: null, busy: false, err: '', t: '', ph: [], pic: new Map() };
+const HW_ERR = { off: 'ШІ-помічник зараз вимкнений.', limit: 'На сьогодні вистачить: денну межу повідомлень вичерпано. Продовжимо завтра.', rate: 'ШІ перевантажений. Спробуй за хвилину.', 'no-provider': 'Читати фото вміє лише Claude, а його ключа на сервері немає.', long: 'Ця розмова вже дуже довга. Почни нову.', gone: 'Цієї розмови вже немає.', 'too-big': 'Фото завелике. Обріж його до самої вправи.', 'no-kv': 'Для домашки потрібне сховище NOTIFY_CACHE у воркері.', parse: 'ШІ відповів незрозуміло. Спробуй ще раз.', model: 'ШІ не відповів. Спробуй ще раз.', old: 'Онови worker.js: ця версія ще не вміє допомагати з домашкою.', net: 'Немає зв\'язку з сервером. Перевір інтернет.' };
+async function hwCall(body, raw) {
+  const t0 = Date.now(), go2 = async re => fetch(AI.url.replace(/\/$/, '') + '/hw', { method: 'POST', headers: { authorization: 'Bearer ' + await window.Cloud.idToken(re), 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const er = (c, j) => Object.assign(new Error(HW_ERR[c] || HW_ERR.model), { code: c, detail: j && j.detail }); let x, j;
+  try { x = await go2(false); if (x.status === 401) x = await go2(true); if (raw && x.ok) return await x.text(); } catch (e) { throw er('net'); }
+  try { j = await x.json(); } catch (e) { throw er(x.ok ? 'old' : 'model'); }
+  if (body.a === 'new' || body.a === 'say') track('ai', Object.assign({ k: 'hw', ok: j.ok ? 1 : 0, ms: Date.now() - t0 }, j.ok ? {} : { er: j.error }, aiUse(j)));
+  if (!j.ok) throw er(j.error || 'model', j); return j;
+}
+const hwWhen = t => { const d = dstr(new Date(t)); return d === today() ? 'сьогодні' : d === addDays(today(), -1) ? 'учора' : fmtDate(d); };
+/** фото з розмови: тягнемо раз, далі з пам'яті */
+function hwPic(id, n) { const k = id + ':' + n; if (!HWS.pic.has(k)) { const p = hwCall({ a: 'photo', id, n }, true).then(b => 'data:image/jpeg;base64,' + b); HWS.pic.set(k, p); p.catch(() => HWS.pic.delete(k)); } return HWS.pic.get(k); }
+function hwThumb(src) {
+  const im = h('img', { alt: 'Фото вправи' }), b = h('button', { class: 'hwth', type: 'button', 'aria-label': 'Відкрити фото', onclick: () => { if (im.src) dialog('Фото', h('img', { src: im.src, alt: 'Фото вправи', class: 'hwbig' }), [['Закрити', () => { }]]); } }, im);
+  if (typeof src === 'string') im.src = src; else src.then(x => { im.src = x; }).catch(() => b.remove()); return b;
+}
+/** поле з кнопкою фото: вставити з буфера (Ctrl+V), перетягнути або вибрати файл; до двох фото за раз */
+function hwInput(o) {
+  const ta = h('textarea', { class: 'txt cinp', rows: o.rows || 2, spellcheck: 'false', placeholder: o.ph, 'aria-label': o.ph }), row = h('div', { class: 'hwpics' }), file = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'display:none', 'aria-label': 'Вибрати фото' });
+  ta.value = HWS.t; ta.addEventListener('input', () => { HWS.t = ta.value; st(); });
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width:900px)').matches) { e.preventDefault(); if (!sb.disabled) o.send(); } });
+  const add = async fs => {
+    for (const f of [...fs].filter(x => /^image\//.test(x.type))) { if (HWS.ph.length >= 2) { toast('За один раз — до двох фото'); break; } try { const b = await imgSmall(f); if (b.length > 1400000) { toast(HW_ERR['too-big']); continue; } HWS.ph.push(b); } catch (e) { toast('Це фото не відкрилося. Збережи його як JPG або PNG.'); } } draw(); };
+  const pasteH = e => { if (!ta.isConnected) { document.removeEventListener('paste', pasteH); return; } const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(x => /^image\//.test(x.type)); if (fs.length) { e.preventDefault(); add(fs); } };
+  document.addEventListener('paste', pasteH); file.onchange = () => { add(file.files); file.value = ''; };
+  const pb = h('button', { class: 'btn ghost cmic', type: 'button', 'aria-label': 'Додати фото', onclick: () => file.click(), html: I.camera }), sb = h('button', { class: 'btn csend', type: 'button', 'aria-label': 'Надіслати', onclick: () => o.send() }, '↑');
+  const st = () => { sb.disabled = HWS.busy || (!HWS.t.trim() && !HWS.ph.length); if (o.onst) o.onst(sb.disabled); };
+  const draw = () => { row.replaceChildren(...HWS.ph.map((b, i) => h('span', { class: 'hwp' }, hwThumb('data:image/jpeg;base64,' + b), h('button', { class: 'hwx', type: 'button', 'aria-label': 'Прибрати фото', onclick: () => { HWS.ph.splice(i, 1); draw(); } }, '×')))); row.hidden = !HWS.ph.length; if (o.onpics) o.onpics(HWS.ph.length); st(); };
+  const box = h('div', { class: 'cin', ondragover: e => { e.preventDefault(); }, ondrop: e => { e.preventDefault(); add(e.dataTransfer.files); } }, o.big ? null : pb, ta, o.big ? null : sb); draw(); ta.disabled = HWS.busy; pb.disabled = HWS.busy;
+  return { box, row, file, ta, pick: () => file.click(), add };
+}
+async function hwSend(body) {
+  if (HWS.busy) return; const t = HWS.t.trim(), ph = HWS.ph.slice(); HWS.busy = true; HWS.err = ''; const d0 = HWS.d;
+  if (body.a === 'say') HWS.d = Object.assign({}, d0, { m: d0.m.concat({ r: 'me', t, at: Date.now(), tmp: ph }) }); HWS.t = ''; HWS.ph = []; render();
+  try {
+    const j = await hwCall(Object.assign({ text: t, ph, lv: mrzLevel() }, body)); track('hw', { a: body.a, ph: ph.length }); HWS.busy = false; HWS.list = null;
+    ph.forEach((b, i) => HWS.pic.set(j.d.id + ':' + (j.d.ph - ph.length + i), Promise.resolve('data:image/jpeg;base64,' + b)));
+    const here = ROUTE === 'hw' || (d0 && ROUTE === 'hw-' + d0.id) || !d0; HWS.d = j.d; if (body.a === 'new') { if (ROUTE === 'hw') go('hw-' + j.d.id); else toast('Домашка готова: «Домашка»'); } else if (here) render();
+  } catch (e) { HWS.busy = false; HWS.d = d0; HWS.t = t; HWS.ph = ph; HWS.err = e.message; if (/^hw/.test(ROUTE)) render(); else toast(e.message); }
+}
+VIEWS.hw = (main, sub) => {
+  if (!CLOUD) { main.append(h('p', null, 'Домашка працює лише з входом через Google.')); return; }
+  if (sub) { hwChat(main, sub); return; }
+  const list = h('div', { class: 'col', style: 'gap:8px' }), start = h('button', { class: 'btn wide', type: 'button', disabled: true, onclick: () => hwSend({ a: 'new' }) }, 'Почати');
+  const drop = h('button', { class: 'hwdrop', type: 'button', onclick: () => inp.pick(), ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); inp.add(e.dataTransfer.files); } }, h('span', { class: 'ico g', html: I.camera }), h('b', null, 'Додати скрін вправи'), h('span', { class: 'small muted' }, window.matchMedia('(min-width:900px)').matches ? 'Вибери файл, перетягни сюди або встав: Ctrl+V' : 'Сфотографуй сторінку або вибери з галереї'));
+  const inp = hwInput({ big: true, rows: 3, ph: 'Твоя спроба або що незрозуміло. Можна лишити порожнім', send: () => hwSend({ a: 'new' }), onst: x => { start.disabled = x; }, onpics: n => { drop.hidden = n >= 2; } });
+  drop.hidden = HWS.ph.length >= 2;
+  const row = x => h('a', { class: 'hwrow', href: '#hw-' + x.id }, h('span', { class: 'mrz-n' + (x.done ? ' ok' : '') }, x.done ? icon('check') : icon('pen')), h('span', { class: 'col grow', style: 'gap:1px;min-width:0' }, h('b', null, x.t), h('span', { class: 'tiny muted' }, hwWhen(x.up) + ' · ' + x.n + ' ' + plural(x.n, 'повідомлення', 'повідомлення', 'повідомлень'))), h('span', { class: 'chev' }, '›'));
+  const draw = () => list.replaceChildren(...(HWS.list ? (HWS.list.length ? [h('h2', null, 'Історія')].concat(HWS.list.map(row)) : []) : [h('p', { class: 'small muted' }, 'Завантажую історію…')]));
+  draw(); if (!HWS.list) hwCall({ a: 'list' }).then(j => { HWS.list = j.list; draw(); }).catch(e => { list.replaceChildren(h('p', { class: 'small muted' }, e.message)); });
+  main.append(h('div', { class: 'stack', style: 'max-width:760px' }, h('h1', null, 'Домашка'), h('p', { class: 'muted', style: 'margin-top:-6px' }, 'ШІ не дасть готових відповідей, а підкаже, де помилка і яке правило згадати. Наприкінці матимеш свої перевірені відповіді для зошита.'),
+    aiOn() ? h('div', { class: 'card raised' }, HWS.busy ? h('div', { class: 'col', style: 'align-items:center;gap:10px;padding:18px 0' }, h('div', { class: 'bub ai typing', 'aria-label': 'ШІ читає вправу' }, h('i'), h('i'), h('i')), h('p', { class: 'small muted' }, 'Читаю вправу. Це може тривати до хвилини.')) : [drop, inp.row, inp.box, HWS.err ? h('p', { class: 'small', style: 'color:var(--orange-t)' }, HWS.err) : null, start, inp.file]) : h('div', { class: 'note' }, HW_ERR.off), list));
+};
+function hwChat(main, id) {
+  const back = h('a', { class: 'small b', href: '#hw' }, '← Домашка');
+  if (!HWS.d || HWS.d.id !== id) {
+    main.append(h('div', { class: 'stack', style: 'max-width:760px' }, back, h('p', { class: 'muted' }, 'Відкриваю розмову…')));
+    if (!HWS.busy) hwCall({ a: 'get', id }).then(j => { HWS.d = j.d; HWS.t = ''; HWS.ph = []; HWS.err = ''; if (ROUTE === 'hw-' + id) render(); }).catch(e => { if (ROUTE === 'hw-' + id) main.replaceChildren(h('div', { class: 'stack', style: 'max-width:760px' }, back, h('p', null, e.message))); }); return;
+  }
+  const D = HWS.d, last = D.m.length - 1;
+  const bub = (m, i) => { const pics = (m.ph || []).map(n => hwThumb(hwPic(D.id, n))).concat((m.tmp || []).map(b => hwThumb('data:image/jpeg;base64,' + b)));
+    return [pics.length ? h('div', { class: 'hwpics me' }, pics) : null, m.t ? h('div', { class: 'bub ' + (m.r === 'ai' ? 'ai' : 'me'), style: 'white-space:pre-wrap' }, m.r === 'ai' ? rich(m.t) : m.t) : null]; };
+  const inp = hwInput({ ph: 'Напиши свою відповідь…', send: () => hwSend({ a: 'say', id }) }), quick = [['Підкажи', 'Підкажи, з чого почати наступний пункт.'], ['Поясни правило', 'Поясни правило простіше, на іншому прикладі.'], ['Схоже речення', 'Дай мені одне схоже речення для практики, не з цієї вправи.']];
+  const menu = h('button', { class: 'link small', type: 'button', onclick: () => { const n = h('input', { class: 'txt', value: D.t, maxlength: 60, 'aria-label': 'Назва' });
+    dialog('Розмова', h('div', { class: 'col', style: 'gap:8px' }, h('label', { class: 'small b' }, 'Назва'), n), [['Видалити', () => setTimeout(() => dialog('Видалити розмову?', h('p', null, 'Разом із фото, назавжди.'), [['Скасувати', () => { }, 'ghost'], ['Видалити', async () => { try { const j = await hwCall({ a: 'del', id }); HWS.list = j.list; HWS.d = null; go('hw'); } catch (e) { toast(e.message); } }, 'orange']]), 0), 'ghost'], ['Зберегти', async () => { const t = n.value.trim(); if (!t || t === D.t) return; try { const j = await hwCall({ a: 'ren', id, t }); HWS.list = j.list; if (HWS.d && HWS.d.id === id) HWS.d.t = t; if (ROUTE === 'hw-' + id) render(); } catch (e) { toast(e.message); } }]]); } }, 'Змінити');
+  const list = h('div', { class: 'chat', 'aria-live': 'polite' }, D.m.flatMap(bub), HWS.busy ? h('div', { class: 'bub ai typing', 'aria-label': 'ШІ пише' }, h('i'), h('i'), h('i')) : null);
+  main.append(h('div', { class: 'stack hwc', style: 'max-width:760px' }, back, h('div', { class: 'spread', style: 'gap:10px;align-items:flex-start' }, h('h1', { style: 'font-size:24px' }, D.t), menu),
+    D.task ? h('details', { class: 'hsec fold' }, h('summary', null, 'Текст вправи'), h('div', { class: 'hbody' }, h('p', { lang: 'sk', style: 'white-space:pre-wrap;line-height:1.6' }, D.task))) : null, list,
+    D.done && !HWS.busy ? h('div', { class: 'note small', style: 'background:var(--green-l);color:var(--green-ink)' }, 'Вправу зроблено ✓ Можеш питати далі або почати нову.') : null,
+    aiOn() ? h('div', { class: 'col hwfoot', style: 'gap:8px' }, HWS.err ? h('p', { class: 'small', style: 'color:var(--orange-t)' }, HWS.err) : null, inp.row, inp.box, h('div', { class: 'row wrap', style: 'gap:6px' }, quick.map(([l, t]) => h('button', { class: 'chip', type: 'button', disabled: HWS.busy, onclick: () => { const keep = HWS.t; HWS.t = t; hwSend({ a: 'say', id }).then(() => { if (keep.trim() && !HWS.t) { HWS.t = keep; if (ROUTE === 'hw-' + id) render(); } }); } }, l))), diaBar(inp.ta), inp.file) : h('div', { class: 'note' }, HW_ERR.off)));
+  if (last > 1 || HWS.busy) setTimeout(() => { const x = list.lastElementChild; if (x && x.isConnected) x.scrollIntoView({ block: 'center' }); }, 40);
+}
 
 /* ---------- «Розмова з ШІ»: рольові сценки з уроків (L.role). Людина — до 10 реплік, разом із ШІ — до 20 ---------- */
 const TALK_MAX = 10;
@@ -4194,6 +4478,7 @@ VIEWS.more = main => {
         h('button', { class: 'btn ghost small', onclick: () => { const txt = JSON.stringify({ profile: PROFILE, state: S, texts: txGet() }); try { navigator.clipboard.writeText(txt).then(() => toast('Копію скопійовано'), () => showExport(txt)); } catch (e) { showExport(txt); } } }, 'Скопіювати копію'),
         h('button', { class: 'btn ghost small', onclick: importDialog }, 'Відновити з копії'),
         h('button', { class: 'btn ghost small', onclick: () => dialog('Скинути весь прогрес?', h('p', null, 'Буде видалено пройдені дні, картки, помилки й тексти профілю «' + NAMES[PROFILE] + '»' + (CLOUD ? ' на всіх пристроях.' : ' у цьому браузері.')), [['Скасувати', () => { }, 'ghost'], ['Скинути', () => { S = newState(); S.wipe = Date.now(); save(); txWipe(); render(); toast('Прогрес скинуто'); }, 'orange']]) }, 'Скинути все'))),
+    CLOUD && isAdmin() ? voicesCard() : null,
     bakCard(),
     h('div', { class: 'card' }, h('h3', null, 'Діагностика'), h('div', { class: 'small', style: 'line-height:1.7' },
       h('div', null, 'Адреса: ', h('b', null, location.host || 'локально')),
@@ -4220,7 +4505,7 @@ function importDialog() {
    Налаштування й підписки пристроїв лежать у notify/{uid} (читає лише власник і воркер Cloudflare).
    Воркер щохвилини читає ці документи й шле нагадування. Тут лише налаштування й підписка. */
 const VAPID_PUBLIC = 'BIbo5zh4DcK8Mnsqxdyt2cBd3T84U-p5OL5uzRgLofKcVeir7KkXMTCB0N-ZI9fT4IxMa3mhLR9w71iuT5C3z3g';
-const NT_DEF = { on: true, daily: '20:00', dailyOn: true, cls: 60, cards: true, cardsAt: '20:30', week: true, devices: {}, test: 0 };
+const NT_DEF = { on: true, daily: '20:00', dailyOn: true, cls: 60, aft: 105, cards: true, cardsAt: '20:30', week: true, devices: {}, test: 0 };
 let NT = clone(NT_DEF), NT_LAST = '', ntT = null;
 const DEV = (() => { let d = Store.get('dev', null); if (!d) { d = Math.random().toString(36).slice(2, 10); Store.set('dev', d); } return d; })();
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -4248,7 +4533,7 @@ function ntDoc() {
   const sess = Object.keys(S.daily || {}).sort(), cut = addDays(today(), -60), moves = {};
   Object.entries(allMoves()).forEach(([k, v]) => { if (k >= cut) moves[k] = v; });
   let tz = 'Europe/Kyiv'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { }
-  return { v: 1, name: PROFILE, tz, on: !!NT.on, daily: NT.dailyOn ? NT.daily : '', cls: onCourse() ? NT.cls || 0 : 0, devices: NT.devices, done: sess[sess.length - 1] || '', next, lessons, sched: { days: CLASSES, h: CLASS_TIME[0], m: CLASS_TIME[1] }, moves, test: NT.test || 0, sts: NT.sts || 0, cards: NT.cards ? NT.cardsAt : '', cdue: cardDueMap(), wk: NT.week !== false ? WEEK_AT : '', wkd: weekDoc() };
+  return { v: 1, name: PROFILE, tz, on: !!NT.on, daily: NT.dailyOn ? NT.daily : '', cls: onCourse() ? NT.cls || 0 : 0, aft: onCourse() ? NT.aft || 0 : 0, devices: NT.devices, done: sess[sess.length - 1] || '', next, lessons, sched: { days: CLASSES, h: CLASS_TIME[0], m: CLASS_TIME[1] }, moves, test: NT.test || 0, sts: NT.sts || 0, cards: NT.cards ? NT.cardsAt : '', cdue: cardDueMap(), wk: NT.week !== false ? WEEK_AT : '', wkd: weekDoc() };
 }
 /** скільки карток чекатиме на кожен з найближчих 14 днів (якщо нічого не повторювати) — для вечірнього нагадування */
 function cardDueMap() {
@@ -4259,10 +4544,10 @@ function cardDueMap() {
 /* Документ сповіщень спільний для всіх твоїх пристроїв. Щоб застосунок, який довго висів у фоні,
    не затер свіжі налаштування чи підписки інших пристроїв, перед записом читаємо документ із бази й зливаємо:
    налаштування — новіші за часом (sts), пристрої — чужі з бази, свій — із цього пристрою. */
-const NT_KEYS = ['on', 'daily', 'dailyOn', 'cls', 'cards', 'cardsAt', 'week'];
+const NT_KEYS = ['on', 'daily', 'dailyOn', 'cls', 'aft', 'cards', 'cardsAt', 'week'];
 function ntAdopt(r) {
   if (!r) return;
-  if ((r.sts || 0) > (NT.sts || 0)) Object.assign(NT, { on: r.on !== false, dailyOn: !!r.daily, daily: r.daily || NT.daily, cls: r.cls || 0, cards: 'cards' in r ? !!r.cards : NT.cards, cardsAt: r.cards || NT.cardsAt, week: 'wk' in r ? !!r.wk : NT.week, sts: r.sts || 0 });
+  if ((r.sts || 0) > (NT.sts || 0)) Object.assign(NT, { on: r.on !== false, dailyOn: !!r.daily, daily: r.daily || NT.daily, cls: r.cls || 0, aft: 'aft' in r ? +r.aft || 0 : NT.aft, cards: 'cards' in r ? !!r.cards : NT.cards, cardsAt: r.cards || NT.cardsAt, week: 'wk' in r ? !!r.wk : NT.week, sts: r.sts || 0 });
   const dev = Object.assign({}, r.devices || {});
   if (NT.devices[DEV]) dev[DEV] = NT.devices[DEV]; else delete dev[DEV];
   NT.devices = dev; NT.test = Math.max(NT.test || 0, r.test || 0);
@@ -4348,7 +4633,9 @@ function notifyCard() {
       h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.week !== false, v => { ntSet({ week: v }); render(); }, 'Підсумок тижня: неділя, ' + WEEK_AT)),
       h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Скільки днів займався(-лась), скільки карток і яка тема найслабша. Лише якщо цього тижня були заняття.'),
       onCourse() ? h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.cls > 0, v => { ntSet({ cls: v ? 60 : 0 }); render(); }, 'Про заняття за'), cSel) : null,
-      onCourse() ? h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Враховує перенесення й скасування.') : null),
+      onCourse() ? h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Враховує перенесення й скасування.') : null,
+      onCourse() ? h('div', { class: 'spread wrap', style: 'gap:8px' }, chk(NT.aft > 0, v => { ntSet({ aft: v ? 105 : 0 }); render(); }, 'Після заняття, через'), h('select', { class: 'txt', 'aria-label': 'Коли нагадати після заняття', style: 'width:auto;padding:8px 10px', disabled: !NT.aft || !NT.on, onchange: e => ntSet({ aft: +e.target.value }) }, [[60, '1 год'], [75, '1 год 15 хв'], [90, '1 год 30 хв'], [105, '1 год 45 хв'], [120, '2 год'], [150, '2 год 30 хв']].map(([m, t]) => h('option', { value: m, selected: NT.aft === m }, t)))) : null,
+      onCourse() ? h('p', { class: 'tiny muted', style: 'margin:-6px 0 0' }, 'Коротка сесія на слова й правило уроку, поки не забулося. Час рахується від початку заняття.') : null),
     chk(!NT.on, v => { ntSet({ on: !v }, true); render(); toast(v ? 'Усі сповіщення вимкнено' : 'Сповіщення знову увімкнено'); }, 'Вимкнути всі сповіщення'),
     h('div', { class: 'spread' }, h('span', { class: 'small muted' }, nDev ? 'Пристроїв зі сповіщеннями: ' + nDev + ' (' + Object.values(NT.devices).map(d => d.ua).join(', ') + ')' : 'Сповіщення ще не увімкнено на жодному пристрої.'),
       h('div', { class: 'row wrap', style: 'gap:8px' },
@@ -4617,7 +4904,7 @@ let AI_WATCH = false;
 function aiWatch() {
   if (AI_WATCH || !CLOUD || !window.Cloud || !window.Cloud.watchAi) return; AI_WATCH = true;
   window.Cloud.watchAi(d => {
-    const was = aiOn(); AI = Object.assign(AI, { on: !!(d && d.on), url: (d && d.url) || '', limit: d && Number.isInteger(d.limit) ? d.limit : 40, loaded: true });
+    setTimeout(() => auLoad(), 1200); const was = aiOn(); AI = Object.assign(AI, { on: !!(d && d.on), url: (d && d.url) || '', limit: d && Number.isInteger(d.limit) ? d.limit : 40, loaded: true });
     if (was !== aiOn() && ONB) ONB.draw();
     if (was !== aiOn() || ROUTE.split('-')[0] === 'more') { if ($('#player').hidden && !$('#dlg') && !ONB) render(); }
   });
@@ -5095,7 +5382,7 @@ function exQ(q, num, val, onPick, ord, rv, uk) {
 let EX_AU = null;
 function exAuStop() { if (EX_AU) { EX_AU.stop = true; EX_AU = null; } sayCancel(); }
 function exAuPlay(lines, onEnd) {
-  exAuStop(); const me = { stop: false }; EX_AU = me; let i = 0;
+  exAuStop(); const me = { stop: false }; EX_AU = me; let i = 0; const whole = auLines(lines), done = () => { if (me.stop) return; if (EX_AU === me) EX_AU = null; onEnd(); };
   const nextLine = () => {
     if (me.stop) return; if (i >= lines.length) { if (EX_AU === me) EX_AU = null; onEnd(); return; }
     const raw = String(lines[i++]), m = raw.match(/^([AB]):\s*/), t = m ? raw.slice(m[0].length) : raw;
@@ -5104,7 +5391,7 @@ function exAuPlay(lines, onEnd) {
       u.onend = u.onerror = () => setTimeout(nextLine, SAY_GAP); speechSynthesis.speak(u);
     } catch (e) { me.stop = true; onEnd(); }
   };
-  nextLine();
+  if (auHas(whole)) auRun(whole, 0.9, null, done, () => { if (!me.stop) nextLine(); }); else nextLine();
 }
 
 /* ================= «Пробний B1» ================= */
@@ -6000,6 +6287,7 @@ VIEWS.ai = main => {
       feat('redo', 'o', 'Пояснює помилки', 'Помилився у вправі? Натисни **«Пояснити · ШІ»** під відповіддю — і дізнаєшся, чому правильно саме так і яке правило тут працює.', 'У будь-якій вправі, після помилки'),
       feat('check', 'g', 'Перевіряє твій варіант', 'Переклав речення інакше, ніж у ключі? **«Перевірити мій варіант · ШІ»** скаже, чи твій переклад теж правильний. Якщо так — його зараховано.', 'У завданнях на переклад речень'),
       feat('book', 'v', 'Перекладає нові слова', 'Натисни на незнайоме слово в реченні чи тексті. Якщо перекладу ще немає — **«Перекласти · ШІ»**. Переклад з\'явиться одразу й збережеться для всіх.', 'Будь-яке слово у вправах і текстах'),
+      feat('camera', 'g', 'Допомагає з домашкою', 'Додай скрін вправи з підручника. ШІ не дасть готових відповідей, а **підкаже крок за кроком**, де помилка й чому. Розмови зберігаються, до них можна повернутися.', '«Домашка» →', '#hw'),
       feat('pen', 'g', 'Допомагає з текстами', 'ШІ перевірить твій текст: виправить помилки й пояснить кожну. А якщо не знаєш, з чого почати, — **«Допоможи написати»** підкаже ідею та приклад.', '«Тренажери» → «Письмо» →', '#texts'),
       feat('chat', 'v', 'Відповідає на питання', 'Коли «v», а коли «vo»? Чому «v obchode», але «na trhu»? Питай про граматику й слова — пояснить з прикладами.', 'У «Шпаргалках» або тут, нижче ↓')),
     h('div', { class: 'card' }, h('h2', null, 'Чим він корисний'),
@@ -6014,7 +6302,7 @@ VIEWS.ai = main => {
       h('ul', { class: 'small', style: 'margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px' },
         h('li', null, rich('**Спершу спробуй сам.** ШІ найкорисніший, коли пояснює твою власну помилку, а не підказує наперед.')),
         h('li', null, rich('**ШІ теж іноді помиляється.** Якщо пояснення здається дивним — перепитай у викладачки або натисни прапорець «Повідомити про проблему».')),
-        h('li', null, rich('**Не пиши особистого.** ШІ бачить лише те, що ти надсилаєш кнопкою з зірочкою: завдання, свою відповідь чи текст. Платформа твоїх запитів не зберігає.')))),
+        h('li', null, rich('**Не пиши особистого.** ШІ бачить лише те, що ти надсилаєш кнопкою з зірочкою: завдання, свою відповідь, текст чи фото вправи. Платформа зберігає лише розмови з «Домашки»: їх бачиш тільки ти й можеш видалити.')))),
     on ? aiAskCard() : null,
     CLOUD && isAdmin() ? h('p', { class: 'small muted' }, 'Для тебе як адміна: ', h('a', { href: '#more' }, 'налаштування ШІ'), ' · ', h('a', { href: '#aitools' }, 'словник і перевірка уроків'), '.') : null));
 };
@@ -6626,7 +6914,7 @@ function helpSections() {
       aiOn() ? 'Зараз **увімкнено**. Там, де можна, з\'являються кнопки з зірочкою:' : 'Зараз **вимкнено** (вмикає Діма в «Налаштуваннях»). Коли увімкнено, з\'являються кнопки з зірочкою:',
       ['ul', '**«Пояснити · ШІ»** — під неправильною відповіддю: чому правильно саме так і в чому помилка.', '**Твій варіант перекладу** — якщо його немає в ключі, ШІ сам перевіряє, чи він теж правильний, і зараховує.', '**Натисни на слово без перекладу** → «Перекласти · ШІ». Переклад збережеться для всіх.', '**«Мої тексти»** — «Перевірити текст» (помилки з поясненнями й виправлений текст) і «Допоможи написати» (простий зразок на твою тему).', '**«Шпаргалки»** і сторінка **«ШІ-помічник»** — «Запитай ШІ про граматику».', 'У **«Повторенні»** пояснення ШІ теж є — після відповіді.'],
       'Є **денний ліміт запитів** на людину — щоб вистачило всім. ШІ теж помиляється: важливе перепитуй у викладачки. Докладніше — на сторінці **«ШІ-помічник»** у меню.',
-      ['note', '**Що бачить ШІ:** лише те, що ти надсилаєш кнопкою (завдання, твоя відповідь чи текст). Обробляє це сервіс ШІ (Claude від Anthropic, Gemini від Google або Cloudflare). Платформа не зберігає твої тексти, лише рахує кількість запитів; спільно зберігаються тільки переклади слів. Якщо підключено безкоштовний Gemini, Google може використовувати й переглядати ці запити для покращення своїх сервісів — тож не пиши в текстах особистих даних.']] } : null,
+      ['note', '**Що бачить ШІ:** лише те, що ти надсилаєш кнопкою (завдання, твоя відповідь чи текст). Обробляє це сервіс ШІ (Claude від Anthropic, Gemini від Google або Cloudflare). Платформа не зберігає твої запити, лише рахує їх. Виняток — «Домашка»: розмови й фото вправ зберігаються на сервері, щоб ти міг повернутися до них; їх бачиш лише ти, і кожну можна видалити. Спільно зберігаються тільки переклади слів. Якщо підключено безкоштовний Gemini, Google може використовувати й переглядати ці запити для покращення своїх сервісів — тож не пиши в текстах особистих даних.']] } : null,
     { id: 'data', t: 'Які дані збираються і навіщо', b: [
       '**Твій прогрес** — пройдені дні, картки, помилки, «Мої слова», результати повторень, налаштування. Він потрібен, щоб усе працювало однаково на всіх твоїх пристроях. Іншим учасникам видно **лише твій вогник**, адміністратору платформи — увесь прогрес.',
       '**Тексти з «Письма»** лежать в окремому приватному сховищі: читати й змінювати їх можеш лише ти (з будь-якого свого пристрою).',
@@ -6817,7 +7105,7 @@ const aiUsd = c => c > 0 && c < 0.001 ? 'менше $0,001' : '$' + c.toFixed(c 
 /** «ШІ-помічник» в аналітиці. ai — звичайні запити, test — токени з тестового режиму (без запитів і дій) */
 function anAiSec(sec, users, ai, test) {
   if (!ai.length && !test.length) return null;
-  const K = { explain: 'пояснення', judge: 'мій варіант', gloss: 'переклад слів', 'text-check': 'перевірка тексту', 'text-help': 'допомога з текстом', ask: 'питання', 'lesson-check': 'перевірка уроків', ping: 'перевірка зв\'язку', mnemo: 'асоціація', chat: 'розмова', 'chat-sum': 'розбір розмови', oral: 'оцінка говоріння', 'les-img': 'читання фото', 'les-words': 'слова для уроку', 'les-day': 'вправи для уроку', 'les-text': 'текст для уроку', b1w: 'оцінка письма B1', 'stt-fix': 'уточнення мовлення' };
+  const K = { hw: 'домашка', 'mk-find': 'розбір помилок', explain: 'пояснення', judge: 'мій варіант', gloss: 'переклад слів', 'text-check': 'перевірка тексту', 'text-help': 'допомога з текстом', ask: 'питання', 'lesson-check': 'перевірка уроків', ping: 'перевірка зв\'язку', mnemo: 'асоціація', chat: 'розмова', 'chat-sum': 'розбір розмови', oral: 'оцінка говоріння', 'les-img': 'читання фото', 'les-words': 'слова для уроку', 'les-day': 'вправи для уроку', 'les-text': 'текст для уроку', b1w: 'оцінка письма B1', 'stt-fix': 'уточнення мовлення' };
   const num = n => n.toLocaleString('uk-UA'), sum = (a, k) => a.reduce((n, x) => n + (x[k] || 0), 0), tok = a => sum(a, 'i') + sum(a, 'o'), cost = a => a.reduce((n, x) => n + aiCost(x), 0);
   const names = {}; users.forEach(u => { names[u.key] = u.name; }); test.forEach(x => { if (!names[x.who]) names[x.who] = x.name; });
   const cnt = a => Object.entries(a.reduce((o, x) => { o[x.k] = (o[x.k] || 0) + 1; return o; }, {})).sort((x, y) => y[1] - x[1]).map(([k, n]) => (K[k] || k) + ' ' + n).join(', ');
@@ -7474,6 +7762,32 @@ function bakCard() {
 }
 /** проста транслітерація імені для назви файлу */
 const uaLat = s => String(s).toLowerCase().replace(/[а-яіїєґ]/g, c => ({ а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ю: 'iu', я: 'ia' })[c] || '');
+
+/** «Живі голоси»: стан, проба на одному діалозі, вимикач */
+function voicesCard() {
+  const body = h('div', { class: 'col', style: 'gap:10px' }, h('p', { class: 'small muted' }, 'Дивлюся стан…'));
+  const load = async () => {
+    let j; try { j = await auCall({ a: 'idx' }); } catch (e) { body.replaceChildren(h('p', { class: 'small muted' }, e.code === 'no-kv' ? 'Для голосів потрібне сховище NOTIFY_CACHE у воркері.' : 'Онови worker.js: ця версія ще не вміє живих голосів.')); return; }
+    AU.i = new Set(j.off ? [] : j.i); Store.set('au.idx', [...AU.i]);
+    const q = auWanted(), have = new Set(j.i), n = q.filter(x => have.has(x.h)).length, st = j.st || {}, wait = st.wait > Date.now();
+    if (!j.key) { body.replaceChildren(h('p', { class: 'small' }, 'Ще немає ключа Gemini, тому читає голос пристрою.'), h('ol', { class: 'small', style: 'margin:0;padding-left:20px;line-height:1.7' }, ['Відкрий aistudio.google.com/apikey і створи ключ (Create API key).', 'Cloudflare → воркер slovencina-push → Settings → Variables and Secrets → Add.', 'Тип Secret, назва GEMINI_API_KEY, значення — цей ключ. Натисни Deploy.', 'Онови цю сторінку.'].map(x => h('li', null, x)))); return; }
+    const tryB = h('button', { class: 'btn small', type: 'button' }, 'Спробувати один діалог'), res = h('div', { class: 'col', style: 'gap:8px' });
+    const err = st.err && st.errAt > (st.last || 0) ? (st.code === 'key' ? 'Google не прийняв ключ. Перевір секрет GEMINI_API_KEY.' : st.code === 'day' ? 'На сьогодні безкоштовний ліміт Google вичерпано, далі завтра.' : st.code === 'rate' ? 'Google просить зачекати, сервер спробує ще раз за кілька хвилин.' : 'Остання спроба не вдалася: ' + st.err) : '';
+    tryB.onclick = async () => {
+      const c = courseNum() || 1, D = Object.values(C.lessons).filter(L => (L.track === 'v' || L.track === 'g') && L.text).sort((a, b) => Math.abs(a.num - c) - Math.abs(b.num - c)).flatMap(L => L.text.paras.map(p => p.sk)).filter(t => sayParts(auNorm(t)).p.length > 3), t = D.find(x => !AU.i.has(auKey(x))) || D[0]; if (!t) { toast('Діалогів у уроках немає'); return; }
+      const show = () => res.replaceChildren(h('p', { class: 'small', lang: 'sk', style: 'line-height:1.6' }, t), h('div', { class: 'row wrap' }, h('button', { class: 'btn small spk', type: 'button', onclick: e => sayToggle(t, 0.9, e.currentTarget) }, icon('speak'), 'Живі голоси'), SK_VOICE ? h('button', { class: 'btn ghost small spk', type: 'button', onclick: () => { stopSpeech(); sayRun(auNorm(t), 0.9, audStart, audStop, true); } }, icon('speak'), 'Як було') : null));
+      if (auHas(t)) { show(); return; }
+      tryB.disabled = true; tryB.textContent = 'Озвучую, до хвилини…';
+      try { const x = await auCall({ a: 'run', it: auItem(t) }); AU.i.add(x.h); Store.set('au.idx', [...AU.i]); show(); } catch (e) { res.replaceChildren(h('p', { class: 'small', style: 'color:var(--orange-t)' }, e.code === 'key' ? 'Google не прийняв ключ. Перевір секрет GEMINI_API_KEY.' : e.code === 'day' || e.code === 'wait' ? 'На сьогодні ліміт Google вичерпано. Спробуй завтра.' : e.code === 'no-key' ? 'Воркер не бачить ключа GEMINI_API_KEY.' : 'Не вдалося: ' + (e.message || 'немає зв\'язку'))); }
+      tryB.disabled = false; tryB.textContent = 'Спробувати один діалог';
+    };
+    const sw = h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { sw.disabled = true; try { await auCall({ a: 'set', on: j.off }); await auLoad(true); await load(); } catch (e) { toast('Не вдалося: ' + (e.message || e.code)); sw.disabled = false; } } }, j.off ? 'Увімкнути' : 'Вимкнути для всіх');
+    body.replaceChildren(h('p', { class: 'small b' }, j.off ? 'Вимкнено: усюди читає голос пристрою.' : 'Озвучено ' + n + ' з ' + q.length + (n < q.length ? (wait ? ' · продовжить завтра' : ' · додає потроху щодня') : ' ✓')), h('div', { class: 'bar', role: 'img', 'aria-label': 'Озвучено ' + n + ' з ' + q.length }, h('i', { style: 'width:' + Math.round(100 * n / Math.max(1, q.length)) + '%' })),
+      err && !j.off ? h('p', { class: 'small muted' }, err) : null, st.n ? h('p', { class: 'tiny muted' }, 'Записів зроблено: ' + st.n + ' · аудіо-токенів: ' + Number(st.tok).toLocaleString('uk-UA') + ' · місця зайнято: ' + Math.round(st.kb / 1024) + ' МБ') : null, h('div', { class: 'row wrap' }, j.off ? null : tryB, sw), res);
+  };
+  setTimeout(load, 60);
+  return h('div', { class: 'card', id: 'voices' }, h('h3', null, 'Живі голоси'), h('p', { class: 'small muted' }, 'Тексти, діалоги, аудіювання й диктанти читають природні голоси Google. Сервер озвучує їх потроху, починаючи з поточних уроків. Де запису ще немає, читає голос пристрою.'), body);
+}
 
 const LESSON_BACKUP = 'slovencina-lessons';
 /** «Резервна копія уроків»: усі уроки, тренажери й словники з бази одним файлом .json. Відновлення — тим самим файлом через «Вибрати файл» вище */
