@@ -1096,3 +1096,21 @@ a.scn:hover{border-color:var(--ok-b)}
 .nowles:focus-visible{outline:3px solid var(--green);outline-offset:2px}
 .hsec.wfold summary{font-size:15px;padding:11px 16px;min-height:52px}
 .hsec.wfold .hbody{padding:0 16px 14px}
+
+/* 4.27 «Сьогодні»: одна головна кнопка */
+.card.more{gap:0;padding-bottom:8px}
+.card.more h3{margin-bottom:4px}
+.morerow{display:flex;align-items:center;gap:10px;padding:11px 0}
+.morerow+.morerow{border-top:1px solid var(--line)}
+.morerow .b{line-height:1.3}
+.morerow .iconbtn{margin:0 -10px 0 -6px;width:40px;color:var(--muted)}
+
+/* 4.28 «Озвучка» */
+.aurow{display:flex;align-items:flex-start;gap:8px;padding:10px 0}
+.aurow+.aurow{border-top:1px solid var(--line)}
+.aurow .iconbtn{margin-top:-4px}
+.aunum{width:28px;text-align:right;flex:none;padding-top:3px}
+.autxt{border:0;background:none;padding:0;text-align:left;font:inherit;color:var(--ink);line-height:1.5;cursor:pointer}
+.autxt .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.auok{color:var(--line)}
+.auok.on{color:var(--green-t)}
