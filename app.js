@@ -39,7 +39,7 @@ const V_NUMS = [1, 2, 3, 4, 5, 7, 8];
 const V_TOPICS = { 1: 'Абетка, вимова, знайомство', 2: 'М\'якість, tykanie/vykanie, професії', 3: 'Kto je to? Прізвища, країни', 4: 'Дієслова, числівники', 5: 'Числівники', 7: 'Кімната, родина', 8: 'Місто', 9: 'Професії, дорога', 10: 'Покупки, їжа' };
 const DIA = ['á', 'ä', 'č', 'ď', 'é', 'í', 'ĺ', 'ľ', 'ň', 'ó', 'ô', 'ŕ', 'š', 'ť', 'ú', 'ý', 'ž'];
 const SRS_IV = [0, 1, 3, 7, 14, 30, 60]; /* рівень 0 = нове слово (сьогодні), далі завтра, 3 дні, тиждень, 2 тижні, місяць, 2 місяці */
-const APP_VERSION = '4.28.0 (29.12.2026)';
+const APP_VERSION = '4.29.0 (29.12.2026)';
 
 /* ---------- іконки (власні константи) ---------- */
 const I = {
@@ -927,7 +927,7 @@ async function auCall(body, raw) {
   if (raw && x.ok) return x.text(); const j = await x.json(); if (!j.ok) throw Object.assign(new Error(j.detail || j.error || 'tts'), { code: j.error, wait: j.wait }); return j;
 }
 const auUrlOk = () => CLOUD && /^https:\/\/[a-z0-9.-]+\.workers\.dev\/?$/i.test(AI.url || '');
-const auSet = j => { AU.i = new Set(j.off ? [] : j.i); AU.x = j.x || {}; Store.set('au.idx', [...AU.i]); Store.set('au.x', AU.x); };
+const auSet = j => { AU.i = new Set(j.off ? [] : j.i); AU.x = j.x || {}; Store.set('au.idx', [...AU.i]); Store.set('au.x', AU.x); if (j.cut && j.cut.length) setTimeout(() => auCutAll(j.cut).catch(() => { }), 1500); };
 /** що вже озвучено: раз на відкриття (і не частіше ніж раз на годину); без мережі — останній відомий перелік */
 async function auLoad(force) {
   if (!AU.i) { AU.i = new Set(Store.get('au.idx', []) || []); AU.x = Store.get('au.x', {}) || {}; } if (!auUrlOk() || (!force && Date.now() - AU.at < 3600000)) return null; AU.at = Date.now();
@@ -941,12 +941,12 @@ function auBlob(b64) {
   const hd = new DataView(new ArrayBuffer(44)), W = (o, x) => [...x].forEach((c, i) => hd.setUint8(o + i, c.charCodeAt(0))); W(0, 'RIFF'); hd.setUint32(4, 36 + u.length, true); W(8, 'WAVEfmt '); hd.setUint32(16, 16, true); hd.setUint16(20, 1, true); hd.setUint16(22, 1, true); hd.setUint32(24, 24000, true); hd.setUint32(28, 48000, true); hd.setUint16(32, 2, true); hd.setUint16(34, 16, true); W(36, 'data'); hd.setUint32(40, u.length, true);
   return new Blob([hd.buffer, u], { type: 'audio/wav' });
 }
-/** адреса запису: пам'ять → кеш пристрою → сервер. На пристрої лишаємо 80 останніх */
+/** адреса запису: пам'ять → кеш пристрою → сервер. На пристрої лишаємо 80 останніх записів і 400 коротких (слова) */
 function auGet(h1) {
   const x = (AU.x || {})[h1] || 0, k = h1 + (x ? '-' + x : ''); if (AU.mem.has(k)) return AU.mem.get(k);
   const p = (async () => {
-    let blob = null, c = null; const rq = './au/' + k; try { c = await caches.open('sk-audio'); const m = await c.match(rq); if (m) blob = await m.blob(); } catch (e) { }
-    if (!blob) { blob = auBlob(await auCall({ a: 'get', h: h1, x }, true)); if (c) try { await c.put(rq, new Response(blob, { headers: { 'content-type': blob.type } })); const ks = await c.keys(); for (const x of ks.slice(0, Math.max(0, ks.length - 80))) await c.delete(x); } catch (e) { } }
+    let blob = null; const rq = './au/' + k; try { for (const n of ['sk-audio', 'sk-audio-w']) { const m = !blob && await (await caches.open(n)).match(rq); if (m) blob = await m.blob(); } } catch (e) { }
+    if (!blob) { blob = auBlob(await auCall({ a: 'get', h: h1, x }, true)); try { const w = blob.size < 200000, c = await caches.open(w ? 'sk-audio-w' : 'sk-audio'); await c.put(rq, new Response(blob, { headers: { 'content-type': blob.type } })); const ks = await c.keys(); for (const x of ks.slice(0, Math.max(0, ks.length - (w ? 400 : 80)))) await c.delete(x); } catch (e) { } }
     return URL.createObjectURL(blob);
   })();
   AU.mem.set(k, p); p.catch(() => AU.mem.delete(k));
@@ -7799,11 +7799,11 @@ function auOkSend(h1, on, F) {
 VIEWS.voices = main => {
   const wrap = h('div', { class: 'stack', style: 'max-width:900px' }, h('a', { href: '#more', class: 'small b' }, '← Налаштування'), h('h1', null, 'Озвучка')); main.append(wrap);
   if (!CLOUD || !isAdmin()) { wrap.append(h('p', null, 'Лише для адміна.')); return; }
-  const top = h('div', { class: 'card' }, h('p', { class: 'small muted' }, 'Дивлюся, що вже готово…')), seg = h('div', { class: 'seg', role: 'tablist' }), list = h('div', { class: 'col', style: 'gap:10px' }); wrap.append(top, seg, list); AUV.n = 30; AUV.all = 0;
+  const top = h('div', { class: 'card' }, h('p', { class: 'small muted' }, 'Дивлюся, що вже готово…')), wbox = h('div', { class: 'card', hidden: true }), seg = h('div', { class: 'seg', role: 'tablist' }), list = h('div', { class: 'col', style: 'gap:10px' }); wrap.append(top, wbox, seg, list); AUV.n = 30; AUV.all = 0;
   const load = async () => {
     let j; try { j = await auCall({ a: 'idx', full: 1 }); } catch (e) { top.replaceChildren(h('p', { class: 'small' }, 'Не вдалося завантажити перелік: немає зв\'язку з сервером.'), h('div', null, h('button', { class: 'btn ghost small', type: 'button', onclick: load }, 'Ще раз'))); return; }
     if (!j.full) { top.replaceChildren(h('p', { class: 'small' }, 'Онови worker.js: ця версія ще не вміє показувати записи.')); return; }
-    if (!wrap.isConnected) return; auSet(j); const F = j.full, q = auWanted(), at = x => auRow(F.i[x.h]), len = x => x.s.reduce((n, y) => n + y[1].length, 0), waits = x => F.r[x.h] && F.r[x.h].at > at(x)[1];
+    if (!wrap.isConnected) return; auSet(j); const F = j.full; F.why = F.why || {}; F.w = F.w || {}; F.p = F.p || []; const q = auWanted(), at = x => auRow(F.i[x.h] || F.w[x.h]), len = x => x.s.reduce((n, y) => n + y[1].length, 0), waits = x => F.r[x.h] && F.r[x.h].at > at(x)[1];
     Object.entries(AUV.ok).forEach(([k, t]) => { if (t) F.ok[k] = t; else delete F.ok[k]; });
     const seen = x => (F.ok[x.h] || 0) > at(x)[1], have = q.filter(x => F.i[x.h]).sort((a, b) => at(b)[1] - at(a)[1]), todo = q.filter(x => !F.i[x.h]);
     const kb = have.reduce((n, x) => n + at(x)[0], 0), ch = have.reduce((n, x) => n + len(x), 0), est = ch ? kb / ch * q.reduce((n, x) => n + len(x), 0) : 0;
@@ -7815,7 +7815,7 @@ VIEWS.voices = main => {
       if (SPK && SPK.btn === btn) { AUV.all = 0; stopSpeech(); return; } stopSpeech(); const me = { t: x.t, btn }; SPK = me; btn.classList.add('speaking'); btn.setAttribute('aria-pressed', 'true');
       auRun(x.t, 0.9, null, () => { if (SPK !== me) return; spkDone(); mark(x, true); if (next) next(); }, () => { if (SPK === me) { spkDone(); AUV.all = 0; } toast('Запис не відкрився. Спробуй ще раз за хвилину.'); });
     };
-    const mark = (x, on) => { auOkSend(x.h, on, F); tabs(); const b = list.querySelector('[data-ok="' + x.h + '"]'); if (b) paint(b, on); };
+    const mark = (x, on) => { auOkSend(x.h, on, F); tabs(); const b = wrap.querySelector('[data-ok="' + x.h + '"]'); if (b) paint(b, on); };
     const paint = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = on ? 'Перевірено' : 'Позначити перевіреним'; };
     const redo = async (x, v, off) => { try { const z = await auCall(Object.assign({ a: 'redo', h: x.h }, v ? { v } : {}, off ? { off: 1 } : {})); F.r = z.r; draw(); toast(off ? 'Скасовано' : 'Переозвучу найближчим часом. Поки грає старий запис.'); } catch (e) { toast('Не вдалося: ' + (e.message || 'немає зв\'язку')); } };
     const row = (x, i) => {
@@ -7826,7 +7826,7 @@ VIEWS.voices = main => {
         h('div', { class: 'col grow', style: 'gap:4px;min-width:0' },
           h('button', { class: 'autxt', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => { AUV.open = open ? '' : x.h; draw(); } }, open ? x.s.map(([w, t]) => h('span', { style: 'display:block' }, two ? h('span', { class: 'tiny muted' }, who(w) + (same ? ' ' + (w + 1) : '') + ': ') : null, h('span', { lang: 'sk' }, t))) : h('span', { class: 'clamp', lang: 'sk' }, x.t)),
           h('span', { class: 'tiny muted' }, [auSrc(x.L), x.kd, got ? fmtSec(r[0] * 1024 * 0.75 / 48000) : '', r[2] ? 'переозвучено' : ''].filter(Boolean).join(' · ')),
-          waits(x) ? h('span', { class: 'tiny', style: 'color:var(--orange-t)' }, 'Чекає на переозвучення. ', h('button', { class: 'link tiny', type: 'button', onclick: () => redo(x, null, true) }, 'Скасувати')) : (F.bad[x.h] || 0) >= 3 ? h('span', { class: 'tiny', style: 'color:var(--orange-t)' }, 'Тричі не вдалося, читає голос пристрою.') : null,
+          waits(x) && !got ? h('span', { class: 'tiny muted' }, 'Спробую ще раз найближчим часом.') : waits(x) ? h('span', { class: 'tiny', style: 'color:var(--orange-t)' }, 'Чекає на переозвучення. ', h('button', { class: 'link tiny', type: 'button', onclick: () => redo(x, null, true) }, 'Скасувати')) : !got && F.bad[x.h] ? h('span', { class: 'tiny', style: 'color:var(--orange-t)' }, (F.bad[x.h] >= 3 ? 'Тричі не вдалося, читає голос пристрою. ' : 'Не вдалося, спробую ще раз за кілька годин. ') + auWhy(F.why[x.h]), F.bad[x.h] >= 3 ? h('button', { class: 'link tiny', type: 'button', onclick: async () => { try { await auCall({ a: 'redo', h: x.h }); delete F.bad[x.h]; draw(); toast('Добре, спробую ще раз'); } catch (e) { toast('Не вдалося: ' + (e.message || 'немає зв\'язку')); } } }, 'Спробувати ще раз') : null) : null,
           open && got && !waits(x) ? redoRow(x, v, two) : null), okb);
     };
     /* хто говорить: можна виправити, якщо голос не пасує, і переозвучити */
@@ -7844,11 +7844,83 @@ VIEWS.voices = main => {
         more > 0 ? h('button', { class: 'btn ghost', type: 'button', onclick: () => { AUV.n += 50; draw(); } }, 'Показати ще ' + Math.min(50, more)) : null].filter(Boolean));
     };
     draw();
+    /* окремі слова */
+    const words = auWords(), ready = words.filter(x => F.w[x.h]), inP = new Set(F.p.flatMap(p => p.w.map(auKey))), pool = words.filter(x => !F.w[x.h] && !F.i[x.h] && !inP.has(x.h)), nP = F.p.reduce((n, p) => n + p.w.length, 0), wait = j.st && j.st.wait > Date.now();
+    const order = async (packs, pri) => { try { await auCall({ a: 'words', p: packs, pri }); Store.set('au.cutbad', 0); await load(); toast('Слова в черзі'); } catch (e) { toast(e.code === 'kind' || e.code === 'body' ? 'Спершу онови worker.js' : 'Не вдалося: ' + (e.message || 'немає зв\'язку')); } };
+    const chunk = W => { const o = []; for (let i = 0; i < W.length; i += 20) o.push(auPack(W.slice(i, i + 20), o.length)); return o; }, busy = b => { b.disabled = true; };
+    const wrow = (x, i) => { const okb = h('button', { class: 'iconbtn auok', type: 'button', 'data-ok': x.h, 'aria-label': 'Перевірено', onclick: () => mark(x, !seen(x)) }, icon('check')); paint(okb, seen(x));
+      return h('div', { class: 'aurow' }, h('button', { class: 'iconbtn spk', type: 'button', 'data-aw': i, 'aria-label': 'Слухати', 'aria-pressed': 'false', onclick: e => { AUV.all = 0; play(x, e.currentTarget); } }, icon('speak')), h('div', { class: 'col grow', style: 'gap:2px;min-width:0' }, h('span', { class: 'b', lang: 'sk' }, x.t), h('span', { class: 'tiny muted' }, x.uk + ' · ' + fmtSec(at(x)[0] * 768 / 48000))), h('button', { class: 'iconbtn', type: 'button', style: 'color:var(--muted)', 'aria-label': 'Прибрати запис', title: 'Прибрати запис', onclick: () => dialog('Прибрати запис?', h('p', null, h('b', { lang: 'sk' }, x.t), ' знову читатиме голос пристрою. Слово потрапить у наступну пачку.'), [['Прибрати', () => drop(x), 'orange'], ['Ні', () => { }, 'ghost']]) }, icon('x')), okb); };
+    const drop = async x => { try { await auCall({ a: 'drop', h: x.h }); if (AU.i) AU.i.delete(x.h); delete F.w[x.h]; try { await (await caches.open('sk-audio-w')).delete('./au/' + x.h); } catch (e) { } AU.mem.delete(x.h); await load(); toast('Прибрано'); } catch (e) { toast('Не вдалося: ' + (e.message || 'немає зв\'язку')); } };
+    const wseq = i => { const b = wbox.querySelector('[data-aw="' + i + '"]'); if (!AUV.all || !b || !wbox.isConnected) { AUV.all = 0; return; } play(ready[i], b, () => setTimeout(() => { if (AUV.all) wseq(i + 1); }, 500)); };
+    const bad = F.p.find(p => F.bad[p.id]), days = Math.max(1, Math.ceil(Math.ceil(pool.length / 20) / 20)), cutting = F.p.some(p => p.done);
+    wbox.hidden = false; wbox.replaceChildren(h('h3', null, 'Окремі слова'),
+      h('p', { class: 'small muted' }, ready.length ? 'Живим голосом звучать ' + ready.length + ' ' + plural(ready.length, 'слово', 'слова', 'слів') + ' з ' + words.length + ': у картках, словнику й підказках. Перевірено: ' + ready.filter(seen).length + '.' : 'Зараз слова в картках і словнику читає голос пристрою. Спробуймо живий: 20 слів із поточних уроків одним запитом.'),
+      cutting ? h('p', { class: 'small b' }, 'Запис готовий, розрізаю його на слова…') : null,
+      nP && !cutting ? h('p', { class: 'small' }, 'У черзі ' + nP + ' ' + plural(nP, 'слово', 'слова', 'слів') + '. ' + (F.p.some(p => p.pri) ? (wait ? 'Озвучу ' + (dstr(new Date(j.st.wait)) === today() ? 'сьогодні' : 'завтра') + ' після ' + new Date(j.st.wait).toTimeString().slice(0, 5) + ', бо денний ліміт Google вже вичерпано.' : 'Озвучу за кілька хвилин.') : 'Дійде до них, коли закінчиться основна черга.') + ' ', h('button', { class: 'link small', type: 'button', onclick: async () => { try { await auCall({ a: 'words', p: [], off: 1 }); await load(); } catch (e) { toast('Не вдалося: ' + (e.message || '')); } } }, 'Скасувати')) : null,
+      bad ? h('p', { class: 'small', style: 'color:var(--orange-t)' }, (F.bad[bad.id] >= 3 ? 'Тричі не вдалося озвучити слова. ' : 'Не вдалося озвучити слова, спробую ще раз за кілька годин. ') + auWhy(F.why[bad.id])) : null,
+      Store.get('au.cutbad', 0) && !F.p.length ? h('p', { class: 'small', style: 'color:var(--orange-t)' }, 'Одну пачку не вдалося точно розрізати на слова, тому я її не зберіг. Ці слова знову доступні для озвучки.') : null,
+      ready.length ? h('div', null, h('button', { class: 'btn ghost small', type: 'button', onclick: () => { const d = wbox.querySelector('details'); if (d) d.open = true; setTimeout(() => { AUV.all = 1; wseq(0); }, 80); } }, 'Слухати слова підряд')) : null,
+      ready.length ? wordFold('auw', 'Готові слова', ready.length + ' ' + plural(ready.length, 'слово', 'слова', 'слів'), () => h('div', null, ready.map(wrow))) : null,
+      !F.p.length && pool.length ? h('div', { class: 'col', style: 'gap:6px' }, h('div', null, h('button', { class: 'btn small', type: 'button', onclick: e => { busy(e.currentTarget); order([auPack(auPick(pool), 0)], 1); } }, ready.length ? 'Ще 20 слів' : 'Озвучити 20 слів')),
+        ready.length ? h('p', { class: 'small' }, 'Якщо слова звучать добре: ', h('button', { class: 'link small', type: 'button', onclick: () => dialog('Озвучити решту слів?', h('p', null, 'Це ' + pool.length + ' ' + plural(pool.length, 'слово', 'слова', 'слів') + ', тобто ' + Math.ceil(pool.length / 20) + ' ' + plural(Math.ceil(pool.length / 20), 'запит', 'запити', 'запитів') + '. Почнуться після діалогів і текстів і займуть приблизно ' + days + ' ' + plural(days, 'день', 'дні', 'днів') + '.'), [['Поставити в чергу', () => order(chunk(pool), 0)], ['Не зараз', () => { }, 'ghost']]) }, 'озвучити решту')) : null) : null);
+    if (cutting) auCutAll(F.p.filter(p => p.done)).then(() => { if (wrap.isConnected) load(); }).catch(() => { if (wrap.isConnected) toast('Не вдалося зберегти слова: немає зв\'язку'); });
   };
   load();
 };
+/** пробна пачка: слова поточних уроків, серед них і складні для вимови */
+const auPick = P0 => { const P = Store.get('au.cutbad', 0) ? P0.filter(x => !x.say.includes(',')) : P0, near = P.slice(0, 60), hard = near.filter(x => /[ľĺŕôäď]|dz|\//i.test(x.t)).slice(0, 9), S1 = new Set(hard); near.forEach(x => { if (S1.size < 20) S1.add(x); }); return P.filter(x => S1.has(x)).slice(0, 20); };
+/** чому Google не озвучив: коротко українською */
+const auWhy = t => { const x = String(t || ''); return !x ? '' : /guideline|safety|blocked|prohibited|sensitive/i.test(x) ? 'Google вважає цей текст неприйнятним. ' : /invalid argument|gemini 400/i.test(x) ? 'Google не прийняв цей текст (помилка 400). ' : /gemini 5\d\d/.test(x) ? 'Збій на боці Google. ' : /дивної довжини/.test(x) ? 'Запис вийшов обірваний або задовгий. ' : 'Причина: ' + x.slice(0, 90) + '. '; };
 const fmtSec = x => { const n = Math.max(1, Math.round(x)); return n < 60 ? n + ' с' : Math.floor(n / 60) + ' хв ' + (n % 60) + ' с'; };
 
+/* ---------- живі голоси для окремих слів (4.29): два десятки слів за один запит, запис ріжемо на слова за тишею тут, у браузері адміна ---------- */
+/** як слово прочитати: без дужок, «/» — пауза; слова з пропуском посередині не беремо */
+const auSay = t => { const x = auNorm(t).replace(/\s*(…|\.\.\.)\s*$/, '').replace(/\s*\/\s*/g, ', ').replace(/[\s,;]+$/, ''); return /…|\.\.\.|\d|[+=]/.test(x) || !/\p{L}{2}/u.test(x) || x.length > 60 ? '' : x; };
+/** слова карток: поточні уроки спершу */
+function auWords() {
+  const c = courseNum() || 1, seen = new Set(), out = [];
+  Object.values(C.lessons).filter(L => L.track === 'g' || L.track === 'v').sort((a, b) => Math.abs(a.num - c - 0.4) - Math.abs(b.num - c - 0.4)).forEach(L => (L.cards || []).forEach(k => { const t = auNorm(k.sk), h1 = auHash(t), say = auSay(k.sk); if (say && !seen.has(h1)) { seen.add(h1); out.push({ h: h1, t, say, uk: k.uk, L }); } }));
+  return out;
+}
+const auPack = (W, i) => { const s = W.map(x => x.say.replace(/[.!?]?$/, m => m || '.')).join(' <long pause> '); return { id: auHash('w:' + Date.now() + s), s, w: W.map(x => x.t), v: i % 2 ? ['Iapetus', 'Sulafat'] : ['Sulafat', 'Iapetus'] }; };
+/** запис пачки → окремі слова (Int16). null — межі неясні: краще не зберігати нічого, ніж переплутати слова */
+function auCut(b64, lens) {
+  const bin = atob(b64.replace(/\s+/g, '')), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  let at = 0, end = u.length; if (bin.startsWith('RIFF')) { at = 12; while (at + 8 <= u.length) { const n = u[at + 4] | u[at + 5] << 8 | u[at + 6] << 16 | u[at + 7] << 24; if (bin.substr(at, 4) === 'data') { at += 8; end = Math.min(u.length, n > 0 ? at + n : u.length); break; } at += 8 + n + (n & 1); } }
+  const a = new Int16Array(u.slice(at, end - ((end - at) & 1)).buffer), F = 240, N = Math.floor(a.length / F), e = new Float32Array(N), n = lens.length; if (N < 20) return null;
+  for (let i = 0; i < N; i++) { let x = 0; for (let j = i * F; j < (i + 1) * F; j++) x += a[j] * a[j]; e[i] = Math.sqrt(x / F); }
+  const so = Float32Array.from(e).sort(), thr = Math.max(40, so[Math.floor(N * 0.05)] * 3, so[Math.floor(N * 0.95)] * 0.03);
+  /* звук коротший за 40 мс — клацання, не слово */
+  const v = Array.from(e, x => x > thr), runs = []; for (let i = 0; i < N;) { let j = i; while (j < N && v[j] === v[i]) j++; if (v[i] && j - i >= 4) runs.push([i, j]); i = j; }
+  if (runs.length < n) return null;
+  const gaps = runs.slice(1).map((x, i) => [x[0] - runs[i][1], i]).sort((x, y) => y[0] - x[0]), cut = gaps.slice(0, n - 1), rest = gaps[n - 1];
+  if (n > 1 && (cut[n - 2][0] < 30 || (rest && cut[n - 2][0] < rest[0] * 1.3) || cut[n - 2][0] < cut[n - 1 >> 1][0] * 0.45)) return null;
+  const br = cut.map(x => x[1]).sort((x, y) => x - y), seg = []; let st = 0; br.concat([runs.length - 1]).forEach(b => { seg.push([runs[st][0], runs[b][1]]); st = b + 1; });
+  /* довші слова мають звучати довше: інакше якесь слово пропущено або прочитано двічі */
+  const d = seg.map(x => (x[1] - x[0]) / 100), mean = z => z.reduce((x, y) => x + y, 0) / z.length, ml = mean(lens), md = mean(d);
+  if (d.some((x, i) => x < 0.12 || x > 1.2 + lens[i] * 0.22)) return null;
+  if (n >= 8) { let xy = 0, xx = 0, yy = 0; lens.forEach((x, i) => { xy += (x - ml) * (d[i] - md); xx += (x - ml) ** 2; yy += (d[i] - md) ** 2; }); if (xx > n && xy / Math.sqrt(xx * yy || 1) < 0.5) return null; const q = d.map((x, i) => x / (0.28 + 0.07 * lens[i])), m = q.slice().sort((x, y) => x - y)[n >> 1]; if (q.some(x => x < m * 0.45 || x > m * 2.2)) return null; }
+  return seg.map(([x, y], i) => { const lo = i ? Math.ceil((seg[i - 1][1] + x) / 2) : 0, hi = i < n - 1 ? Math.floor((y + seg[i + 1][0]) / 2) : N, c = a.slice(Math.max(lo, x - 8) * F, Math.min(hi, y + 16) * F); for (let j = 0; j < 200 && j < c.length; j++) { c[j] = c[j] * j / 200; c[c.length - 1 - j] = c[c.length - 1 - j] * j / 200; } return c; });
+}
+function auWav(c) {
+  const u = new Uint8Array(44 + c.length * 2), d = new DataView(u.buffer), W = (o, x) => [...x].forEach((q, i) => { u[o + i] = q.charCodeAt(0); }); W(0, 'RIFF'); d.setUint32(4, 36 + c.length * 2, true); W(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 24000, true); d.setUint32(28, 48000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); W(36, 'data'); d.setUint32(40, c.length * 2, true); u.set(new Uint8Array(c.buffer, c.byteOffset, c.length * 2), 44);
+  let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s);
+}
+let AU_CUT = null;
+/** розрізає готові пачки по черзі. Повертає {ok, bad}: скільки слів збережено й скільки пачок не вийшло */
+function auCutAll(list) {
+  if (AU_CUT) return AU_CUT; if (!CLOUD || !isAdmin()) return Promise.resolve({ ok: 0, bad: 0 });
+  AU_CUT = (async () => {
+    const R = { ok: 0, bad: 0 };
+    for (const p of list) {
+      let raw; try { raw = await auCall({ a: 'get', h: p.id, p: 1 }, true); } catch (e) { if (e.code === 'gone') await auCall({ a: 'put', id: p.id, c: [] }); else throw e; continue; }
+      const c = auCut(raw, p.w.map(t => auSay(t).length)); await auCall({ a: 'put', id: p.id, c: c ? c.map((x, i) => ({ h: auHash(auNorm(p.w[i])), d: auWav(x) })) : [] });
+      if (c) { p.w.forEach(t => AU.i && AU.i.add(auKey(t))); if (AU.i) Store.set('au.idx', [...AU.i]); R.ok += c.length; } else { R.bad++; Store.set('au.cutbad', Date.now()); }
+      await new Promise(z => setTimeout(z, 300));
+    }
+    return R;
+  })().finally(() => { AU_CUT = null; }); return AU_CUT;
+}
 const LESSON_BACKUP = 'slovencina-lessons';
 /** «Резервна копія уроків»: усі уроки, тренажери й словники з бази одним файлом .json. Відновлення — тим самим файлом через «Вибрати файл» вище */
 function lessonBackupCard() {

@@ -1112,5 +1112,7 @@ a.scn:hover{border-color:var(--ok-b)}
 .aunum{width:28px;text-align:right;flex:none;padding-top:3px}
 .autxt{border:0;background:none;padding:0;text-align:left;font:inherit;color:var(--ink);line-height:1.5;cursor:pointer}
 .autxt .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.auok{color:var(--line)}
+.auok svg{opacity:.35}
+.auok{color:var(--muted)}
 .auok.on{color:var(--green-t)}
+.auok.on svg{opacity:1}
